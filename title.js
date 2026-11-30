@@ -69,8 +69,8 @@
     function castCard() {
         if (!D.cast || !D.cast.length) { return ""; }
         return '<section class="tp-card tp-cast"><h2>Cast</h2><div class="tp-cast-row">' + D.cast.map(function (c) {
-            return '<div class="tp-cm"><span class="tp-ph">' + (c.p ? '<img src="' + esc(c.p) + '" alt="' + esc(c.n) + '" loading="lazy" referrerpolicy="no-referrer">' : "<b>" + esc(initials(c.n)) + "</b>") + '</span>' +
-                '<strong>' + esc(c.n) + '</strong>' + (c.c ? '<small>' + esc(c.c) + '</small>' : "") + '</div>';
+            return '<a class="tp-cm" href="https://www.google.com/search?q=' + encodeURIComponent(c.n + " actor") + '" target="_blank" rel="noopener nofollow" title="Search ' + esc(c.n) + ' on Google"><span class="tp-ph">' + (c.p ? '<img src="' + esc(c.p) + '" alt="' + esc(c.n) + '" loading="lazy" referrerpolicy="no-referrer">' : "<b>" + esc(initials(c.n)) + "</b>") + '</span>' +
+                '<strong>' + esc(c.n) + '</strong>' + (c.c ? '<small>' + esc(c.c) + '</small>' : "") + '</a>';
         }).join("") + '</div></section>';
     }
 
