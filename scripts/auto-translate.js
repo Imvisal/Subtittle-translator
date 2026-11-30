@@ -340,20 +340,20 @@ async function refillFilmsIfDue(n, meta) {
             if (out.retry) { throw new Error("SUBDL_RETRY " + out.retry); }
             if (out.skip) {
                 log("  skipped: " + out.skip);
-                if (job.queued && /no English subtitle/.test(out.skip) && (noSubSeries.add(id), ++noSubAll) >= 12 && noSubSeries.size >= 4) {
-                    // many episodes of many DIFFERENT series in a row without an English subtitle: SubDL is most likely failing, not the series
-                    log(noSubAll + " episodes of " + noSubSeries.size + " different series in a row without an English subtitle: SubDL looks unavailable, stopping WITHOUT marking them.");
-                    break stop;
+                if (job.queued && /no English subtitle/.test(out.skip)) {
+                    noSubSeries.add(id); ++noSubAll;
+                    // many different series in a row without a subtitle can mean SubDL is failing: only a warning, the run goes on with the next series (it never stops for this)
+                    if (noSubAll === 24 && noSubSeries.size >= 8) { log("  note: " + noSubAll + " episodes of " + noSubSeries.size + " series in a row had no English subtitle (SubDL may be having trouble), going on anyway."); }
                 }
                 if (job.gap) { await post("/api/stats?autoq=gapmark", { imdb: id, eps: [[job.season, job.episode]] }).catch(() => null); }   // counted as one more try: not asked again for 3 days (8 tries at most)
                 if (job.queued) {
                     await post("/api/stats?autoq=mark", { imdb: id, eps: [[job.season, job.episode]] }).catch(() => null);
-                    if (/no English subtitle/.test(out.skip) && (noSub[id] = (noSub[id] || 0) + 1) >= (Number(process.env.NOSUB_LIMIT) || 8)) {
-                        // many in a row (8): the rest is not available yet -> leave the series for now, go on with the next one
+                    if (/no English subtitle/.test(out.skip) && (noSub[id] = (noSub[id] || 0) + 1) >= (Number(process.env.NOSUB_LIMIT) || 3)) {
+                        // 3 in a row: the rest is not available yet -> leave the series for now, go on with the next one
                         const rest = todo.filter(j => j.t.imdb === id && j.queued).map(j => [j.season, j.episode]);
                         await post("/api/stats?autoq=mark", { imdb: id, eps: rest }).catch(() => null);
                         closed.add(id);
-                        log("  " + (Number(process.env.NOSUB_LIMIT) || 8) + " episodes in a row without an English subtitle: leaving " + job.t.title + " for 7 days, next series.");
+                        log("  " + (Number(process.env.NOSUB_LIMIT) || 3) + " episodes in a row without an English subtitle: leaving " + job.t.title + " for 7 days, next series.");
                     }
                 }
                 continue;
