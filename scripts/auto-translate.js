@@ -82,16 +82,16 @@ async function translateInPage(job) {
         if (!r.ok) { throw new Error("subtitle search: " + (d.error || r.status)); }
         list = (d.results || []).filter(s => !s.hearingImpaired).concat((d.results || []).filter(s => s.hearingImpaired));
     }
-    let viaSS = false;
+    let viaSS = false, ssNote = "";
     if (!list.length && job.gap) {       // gap filler only: SubSource as a second source (needs SUBSOURCE_API_KEY on Vercel)
         try {
             const sr = await fetch("/api/subtitles?ss=1&imdb_id=" + job.imdb + "&season=" + job.season + "&episode=" + job.episode + "&_r=" + Date.now());
             const sd = await sr.json().catch(() => ({}));
             list = sd.results || [];
-            if (list.length) { viaSS = true; }
+            if (list.length) { viaSS = true; } else { ssNote = String(sd.error || sd.note || "no match").slice(0, 160); }
         } catch (e) { /* ignore */ }
     }
-    if (!list.length) { return { skip: "no English subtitle on SubDL" + (job.gap ? " / SubSource" : "") }; }
+    if (!list.length) { return { skip: "no English subtitle on SubDL" + (job.gap ? " / SubSource (" + ssNote + ")" : "") }; }
 
     let subs = null, release = "", via = "", dlFailed = 0, tried = 0, why = "", rate429 = false;
     const seenUrl = new Set();
