@@ -157,8 +157,8 @@ async function searchHandler(req, res) {
             tvData.Response === "False"
         ) {
 
-            if (/limit/i.test(String(movieData.Error || tvData.Error || ""))) {
-                omdbMarkLimit();
+            {   // limit reached OR simply nothing found (OMDb lacks some newer titles): TMDB as the second source
+                if (/limit/i.test(String(movieData.Error || tvData.Error || ""))) { omdbMarkLimit(); }
                 const alt = await tmdbSearch(query).catch(() => null);
                 if (alt && alt.length) { return res.status(200).json({ results: alt }); }
             }
