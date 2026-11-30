@@ -4055,8 +4055,9 @@ html.tm-open, html.tm-open body { overflow: hidden; }
 .tm-close:hover { background: rgba(131, 129, 247, .55); }
 .tm-body .ti-card {
     background: transparent; border: 0; padding: 0; margin: 0 0 22px;
-    padding-right: 40px;
 }
+.tm-body .ti-head { padding-right: 44px; }       /* room for the close button; the overview and the trailer use the full width */
+.tm-body .ti-trailer { margin-top: 4px; }
 .tm-body .ti-head h3 { font-size: 1.6rem; }
 .tm-body .ti-overview { font-size: 1rem; }
 .tm-body #searchResults { margin-top: 4px; }
