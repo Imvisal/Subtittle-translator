@@ -2562,7 +2562,7 @@ async function displaySubtitleResults(
         <div class="english-subtitle-heading">
 
             <span>
-                🇬🇧
+                🌐
             </span>
 
             <strong>
