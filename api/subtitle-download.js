@@ -6,6 +6,17 @@ const MAX_UNZIPPED_BYTES = 8 * 1024 * 1024;   // one extracted .srt
 const subdl = require("./_subdl.js");
 
 module.exports = async function handler(req, res) {
+    // SubSource file (gap filler only, admin key needed): /api/subtitle-download?ss=<id>
+    if (req.method === "GET" && req.query && req.query.ss) {
+        if (!require("./_admin.js").isAdmin(req)) { return res.status(401).json({ error: "Admin key needed" }); }
+        res.setHeader("Cache-Control", "no-store");
+        try {
+            const buf = await require("./_subsource.js").fetchSrt(String(req.query.ss).replace(/[^\w-]/g, ""));
+            const text = buf.toString("utf8");
+            if (!text.includes("-->") && !/^Dialogue:/im.test(text)) { return res.status(422).json({ error: "Downloaded file is not a valid subtitle" }); }
+            return res.status(200).json({ success: true, data: buf.toString("base64"), fileName: "subtitle.srt", size: buf.length, source: "subsource" });
+        } catch (e) { return res.status(e.status === 429 ? 429 : 502).json({ error: String(e.message || e).slice(0, 200) }); }
+    }
     if (await require("./_admin.js").adminGate(req, res)) { return; }
     if (req.method === "GET" && await require("./_guard.js").guard(req, res, { kind: "dl", perMin: 20, perHour: 100, perDay: 300 })) { return; }
 

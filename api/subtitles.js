@@ -4,6 +4,24 @@ const FALLBACK_LANGS = ["BR_PT", "PT", "ES", "FR", "DE", "IT", "NL", "TR", "ID",
 const LANG_NAME = { BR_PT: "Portuguese (Brazil)", PT: "Portuguese", ES: "Spanish", FR: "French", DE: "German", IT: "Italian", NL: "Dutch", TR: "Turkish", ID: "Indonesian", AR: "Arabic", PL: "Polish", RU: "Russian", RO: "Romanian", EL: "Greek", CS: "Czech", HU: "Hungarian", SV: "Swedish", DA: "Danish", NO: "Norwegian", FI: "Finnish", HE: "Hebrew", FA: "Persian", HI: "Hindi", VI: "Vietnamese", TH: "Thai", KO: "Korean", JA: "Japanese", ZH: "Chinese", BG: "Bulgarian", HR: "Croatian", SR: "Serbian", UK: "Ukrainian" };
 
 module.exports = async function handler(req, res) {
+    // SubSource (gap filler only, admin key needed): a second subtitle source. ss=1 -> list for one episode, ss=probe -> raw answer
+    if (req.method === "GET" && req.query && req.query.ss) {
+        if (!require("./_admin.js").isAdmin(req)) { return res.status(401).json({ error: "Admin key needed" }); }
+        res.setHeader("Cache-Control", "no-store");
+        const SS = require("./_subsource.js");
+        try {
+            if (req.query.ss === "probe") {
+                const p = Object.assign({}, req.query); const path = String(p.path || "/movies/search"); delete p.ss; delete p.path;
+                if (!/^\/[a-z0-9/_-]{1,60}$/i.test(path)) { return res.status(400).json({ error: "bad path" }); }
+                const r = await SS.call(path, p, true); const t = await r.text();
+                return res.status(200).json({ status: r.status, body: t.slice(0, 6000) });
+            }
+            if (!SS.key()) { return res.status(200).json({ results: [], note: "SUBSOURCE_API_KEY not set" }); }
+            const imdb = String(req.query.imdb_id || "");
+            if (!/^tt\d{5,10}$/.test(imdb)) { return res.status(400).json({ error: "Invalid IMDb ID" }); }
+            return res.status(200).json({ results: await SS.candidates(imdb, req.query.season, req.query.episode) });
+        } catch (e) { return res.status(200).json({ results: [], error: String(e.message || e).slice(0, 200) }); }
+    }
     const isFallback = req.__subFallback === true;
     if (!isFallback && req.method === "GET" && await require("./_guard.js").guard(req, res, { kind: "sub", perMin: 40, perHour: 400, cache: 600 })) { return; }
 
