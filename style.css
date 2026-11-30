@@ -4188,3 +4188,4 @@ html[data-theme="light"] select option, html[data-theme="light"] select optgroup
 .src-tag{display:inline-block;margin-right:8px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.3px;vertical-align:middle;background:rgba(129,140,248,.18);color:#a5b4fc;border:1px solid rgba(129,140,248,.35)}
 .src-tag.src-ss{background:rgba(45,212,191,.16);color:#5eead4;border-color:rgba(45,212,191,.35)}
 .src-tag.src-os{background:rgba(251,191,36,.16);color:#fcd34d;border-color:rgba(251,191,36,.35)}
+.src-tag.src-jk{background:rgba(244,114,182,.16);color:#f9a8d4;border-color:rgba(244,114,182,.35)}

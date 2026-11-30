@@ -7,7 +7,19 @@ const subdl = require("./_subdl.js");
 
 module.exports = async function handler(req, res) {
     // SubSource file (gap filler only, admin key needed): /api/subtitle-download?ss=<id>
-        const osId = req.method === "GET" && req.query ? (String(req.query.url || "").match(/^https:\/\/opensubtitles\.com\/dl\/(\d{1,12})$/) || [])[1] : "";
+        const jkUrl = req.method === "GET" && req.query && require("./_jimaku.js").okUrl(req.query.url) ? String(req.query.url) : "";
+    if (jkUrl) {
+        if (await require("./_admin.js").adminGate(req, res)) { return; }
+        if (await require("./_guard.js").guard(req, res, { kind: "dl", perMin: 20, perHour: 100, perDay: 300 })) { return; }
+        res.setHeader("Cache-Control", "no-store");
+        try {
+            const buf = await require("./_jimaku.js").fetchFile(jkUrl);
+            const text = buf.toString("utf8");
+            if (!text.includes("-->") && !/^Dialogue:/im.test(text)) { return res.status(422).json({ error: "Downloaded file is not a valid subtitle" }); }
+            return res.status(200).json({ success: true, data: buf.toString("base64"), fileName: "subtitle.srt", size: buf.length, source: "jimaku" });
+        } catch (e) { return res.status(e.status === 429 ? 429 : 502).json({ error: String(e.message || e).slice(0, 200) }); }
+    }
+    const osId = req.method === "GET" && req.query ? (String(req.query.url || "").match(/^https:\/\/opensubtitles\.com\/dl\/(\d{1,12})$/) || [])[1] : "";
     if (osId) {
         if (await require("./_admin.js").adminGate(req, res)) { return; }
         if (await require("./_guard.js").guard(req, res, { kind: "dl", perMin: 20, perHour: 100, perDay: 300 })) { return; }

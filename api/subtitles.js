@@ -569,6 +569,13 @@ module.exports = async function handler(req, res) {
                     c.slice(0, 8).forEach(x => unique.push(Object.assign({ fileId: x.downloadUrl, fileName: x.release, languageName: "English", language: "EN" }, x)));
                 }
             } catch (e) { /* SubSource down or limit: SubDL results only */ }
+            try {      // Jimaku (anime, Japanese files; needs JIMAKU_API_KEY)
+                const JK = require("./_jimaku.js");
+                if (JK.key() && /^tt\d{5,10}$/.test(String(imdb_id))) {
+                    const c = await Promise.race([JK.candidates(String(imdb_id), season, episode), new Promise(r => setTimeout(() => r([]), 7000))]);
+                    c.forEach(x => unique.push(Object.assign({ fileId: x.downloadUrl }, x)));
+                }
+            } catch (e) { /* Jimaku down or limit: the other results only */ }
             try {      // OpenSubtitles as a third source (needs OPENSUBTITLES_API_KEY)
                 const OS = require("./_opensubs.js");
                 if (OS.key() && /^tt\d{5,10}$/.test(String(imdb_id))) {

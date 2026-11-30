@@ -2637,7 +2637,7 @@ async function displaySubtitleResults(
 
                                     <strong>
 
-                                        <span class="src-tag${subtitle.source === "subsource" ? " src-ss" : subtitle.source === "opensubtitles" ? " src-os" : ""}">${subtitle.source === "subsource" ? "SubSource" : subtitle.source === "opensubtitles" ? "OpenSubtitles" : "SubDL"}</span>${escapeHTML(
+                                        <span class="src-tag${subtitle.source === "subsource" ? " src-ss" : subtitle.source === "opensubtitles" ? " src-os" : subtitle.source === "jimaku" ? " src-jk" : ""}">${subtitle.source === "subsource" ? "SubSource" : subtitle.source === "opensubtitles" ? "OpenSubtitles" : subtitle.source === "jimaku" ? "Jimaku" : "SubDL"}</span>${escapeHTML(
                                             fileName
                                         )}
 
