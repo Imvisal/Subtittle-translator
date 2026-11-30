@@ -94,9 +94,12 @@ async function translateInPage(job) {
     if (!list.length) { return { skip: "no English subtitle on SubDL" + (job.gap ? " / SubSource (" + ssNote + ")" : "") }; }
 
     let subs = null, release = "", via = "", dlFailed = 0, tried = 0, why = "", rate429 = false;
-    const seenUrl = new Set();
-    for (const cand of list.slice(0, 20)) {          // not only the first few: go on down the results until one file is usable
+    const seenUrl = new Set(), limitedHosts = new Set();
+    const hostOf = u => { try { return u.charAt(0) === "/" ? "dl.subdl.com" : new URL(u).hostname; } catch (e) { return ""; } };
+    for (const cand of list.slice(0, 30)) {          // not only the first few: go on down the results until one file is usable
         const u0 = cand.downloadUrl || cand.url || cand.download_url;
+        const host0 = hostOf(u0 || "");
+        if (limitedHosts.has(host0)) { continue; }
         if (u0 && seenUrl.has(u0)) { continue; }
         if (u0) { seenUrl.add(u0); }
         if (tried) { await new Promise(r => setTimeout(r, 4000)); }
@@ -106,7 +109,12 @@ async function translateInPage(job) {
             const dr = await fetch(viaSS ? "/api/subtitle-download?ss=" + encodeURIComponent(String(url).replace(/^subsource:/, "")) : "/api/subtitle-download?url=" + encodeURIComponent(url.startsWith("/") ? "https://dl.subdl.com" + url : url));
             tried++;
             const dd = await dr.json().catch(() => ({}));
-            if (dr.status === 429) { rate429 = true; why = "429 SubDL download rate limit"; break; }   // do not hammer it with the other results
+            if (dr.status === 429) {      // this source is at its limit: skip the rest of ITS files, go on with the files of the other sources
+                limitedHosts.add(host0);
+                if (host0 === "dl.subdl.com") { rate429 = true; why = "429 SubDL download rate limit"; } else { dlFailed++; why = "download limit of " + host0; }
+                if (!list.some(c => { const u = c.downloadUrl || c.url || c.download_url || ""; return u && !limitedHosts.has(hostOf(u)) && !seenUrl.has(u); })) { break; }
+                continue;
+            }
             if (!dr.ok || !dd.data) { dlFailed++; why = dr.status + " " + String(dd.error || "no data").replace(/api_key=[^&\s]+/g, "api_key=***").slice(0, 80); continue; }
             const bin = atob(dd.data);
             const bytes = new Uint8Array(bin.length);
@@ -340,12 +348,12 @@ async function refillFilmsIfDue(n, meta) {
                 if (job.gap) { await post("/api/stats?autoq=gapmark", { imdb: id, eps: [[job.season, job.episode]] }).catch(() => null); }   // counted as one more try: not asked again for 3 days (8 tries at most)
                 if (job.queued) {
                     await post("/api/stats?autoq=mark", { imdb: id, eps: [[job.season, job.episode]] }).catch(() => null);
-                    if (/no English subtitle/.test(out.skip) && (noSub[id] = (noSub[id] || 0) + 1) >= 3) {
-                        // 3 in a row: the rest is not available yet -> leave the series for now, go on with the next one
+                    if (/no English subtitle/.test(out.skip) && (noSub[id] = (noSub[id] || 0) + 1) >= (Number(process.env.NOSUB_LIMIT) || 8)) {
+                        // many in a row (8): the rest is not available yet -> leave the series for now, go on with the next one
                         const rest = todo.filter(j => j.t.imdb === id && j.queued).map(j => [j.season, j.episode]);
                         await post("/api/stats?autoq=mark", { imdb: id, eps: rest }).catch(() => null);
                         closed.add(id);
-                        log("  3 episodes in a row without an English subtitle: leaving " + job.t.title + " for 7 days, next series.");
+                        log("  " + (Number(process.env.NOSUB_LIMIT) || 8) + " episodes in a row without an English subtitle: leaving " + job.t.title + " for 7 days, next series.");
                     }
                 }
                 continue;
