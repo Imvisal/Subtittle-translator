@@ -75,6 +75,13 @@ module.exports = async function runnerCron(req, res) {
             if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-films.yml is not in the runner repo yet" : "GitHub answered " + r.status }); }
             return res.status(200).json({ ok: true, started: true });
         }
+        if (act === "startgaps") {
+            if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going" }); }
+            try { await g.redis([["DEL", "aq:stop", "aq:only"], ["SET", "aq:manual", "1", "EX", "5700"]]); } catch (e) { /* ignore */ }
+            const r = await gh("/actions/workflows/auto-gaps.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
+            if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-gaps.yml is not in the runner repo yet" : "GitHub answered " + r.status }); }
+            return res.status(200).json({ ok: true, started: true });
+        }
         if (act === "startone") {
             // "Run" on one row of the Auto list: only that title is translated (flag aq:only = its IMDb id, read by the runner)
             const imdb = (String(req.url || "").match(/[?&]imdb=(tt\d{5,10})/) || [])[1];

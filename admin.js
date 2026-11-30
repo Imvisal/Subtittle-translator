@@ -564,6 +564,14 @@
                 setTimeout(runnerStatus, 4000);
             }).catch(function () { $("arMsg").textContent = "Could not start."; }).then(function () { f.disabled = false; });
         }); }
+        var gp = $("arGaps");
+        if (gp) { gp.addEventListener("click", function () {
+            gp.disabled = true; $("arMsg").textContent = "Starting the gap filler...";
+            runnerCall("startgaps").then(function (d) {
+                $("arMsg").textContent = d.started ? "Gap filler started: it looks for missing episodes in Ready series and translates the ones that have a subtitle now. Watch the Logs tab. It also runs by itself twice a week." : (d.error || "Could not start.");
+                setTimeout(runnerStatus, 4000);
+            }).catch(function () { $("arMsg").textContent = "Could not start."; }).then(function () { gp.disabled = false; });
+        }); }
         var w = $("arAll");
         if (w) { w.addEventListener("click", function () {
             w.disabled = true; $("arMsg").textContent = "Starting the whole-list run...";

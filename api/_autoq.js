@@ -14,6 +14,8 @@
    POST ?autoq=mark    { imdb, eps: [[s,e],...] } -> episodes with no English subtitle: not tried again for 7 days
    POST ?autoq=unskip  { imdb? }        -> clears the "no English subtitle" marks (all series, or one)
    POST ?autoq=drop    { imdb }         -> remove a series / film from the list
+   GET  ?autoq=gaps&series=6            -> { items: [ { imdb, title, year, poster, eps: [[s,e],...] } ], checked, left }  (episodes of series that are Ready but have holes; call again while left > 0)
+   POST ?autoq=gapmark { imdb, eps }    -> one more failed try for those episodes (no English subtitle yet)
    POST ?autoq=dropdone                 -> remove everything that is completely translated
    (items have type "tv" (default) or "movie"; a film is one job, key 0x0)
    POST ?autoq=meta    { lastRefill }   -> remembers when the weekly refill ran
@@ -27,6 +29,7 @@ const TMDB_BASE = "https://api.themoviedb.org/3";
 const MAX_LIST = 80;
 const MAX_EPISODES = 200;          // longer series (soap operas ...) are skipped
 const SKIP_DAYS = 7;
+const GAP_CHECK_DAYS = 3, GAP_RETRY_DAYS = 3, GAP_MAX_TRIES = 8;     // gap filler: a series is looked at every 3 days, a missing episode is retried every 3 days, 8 times at most
 const parse = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 const imdbOk = v => /^tt\d{5,10}$/.test(String(v || ""));
 const q = req => { try { return Object.fromEntries(new URL(req.url, "http://x").searchParams); } catch (e) { return {}; } };
@@ -354,6 +357,64 @@ module.exports = async function autoq(req, res) {
             list.forEach(l => { if (l.skips && (!b.imdb || l.imdb === b.imdb)) { n += Object.keys(l.skips).length; delete l.skips; } });
             await redis([["SET", "aq:list", JSON.stringify(list)]]);
             return res.status(200).json({ ok: true, cleared: n });
+        }
+
+        if (act === "gaps" && req.method === "GET") {
+            // Ready series with HOLES (episodes that had no English subtitle when the series was done). Looks at a few series per call, oldest check first.
+            const n = Math.min(Math.max(Number(q(req).series) || 6, 1), 8);
+            const [flat, gflat] = await redis([["HGETALL", "rdy:idx"], ["HGETALL", "aq:gap"]]);
+            const gst = {};
+            for (let i = 0; gflat && i < gflat.length; i += 2) { gst[gflat[i]] = parse(gflat[i + 1]) || {}; }
+            const tv = [];
+            for (let i = 0; flat && i < flat.length; i += 2) { const m = parse(flat[i + 1]); if (m && m.type === "tv" && imdbOk(flat[i])) { tv.push({ imdb: flat[i], m }); } }
+            const now = Date.now(), t = today();
+            const due = tv.filter(x => !(gst[x.imdb] && now - (gst[x.imdb].chk || 0) < GAP_CHECK_DAYS * 864e5))
+                .sort((a, c) => ((gst[a.imdb] && gst[a.imdb].chk) || 0) - ((gst[c.imdb] && gst[c.imdb].chk) || 0));
+            const batch = due.slice(0, n), items = [];
+            await Promise.all(batch.map(async x => {
+                const st = gst[x.imdb] = gst[x.imdb] || {};
+                try {
+                    if (!st.tmdb) { const f = await tmdb("/find/" + x.imdb + "?external_source=imdb_id"); st.tmdb = f.tv_results && f.tv_results[0] ? f.tv_results[0].id : -1; }
+                    if (st.tmdb > 0) {
+                        const d = await tmdb("/tv/" + st.tmdb);
+                        const have = new Set(Object.keys(x.m.eps || {}));
+                        const seasons = seasonsOf(d).filter(se => !(se.air && se.air > t));
+                        const total = seasons.reduce((a, se) => a + se.n, 0);
+                        if (total > 0 && total <= MAX_EPISODES && have.size >= total * 0.5) {          // mostly finished: only the holes; a series with a few episodes done is not a "gap" job
+                            const miss = [];
+                            const holey = seasons.filter(se => { for (let e = 1; e <= se.n; e++) { if (!have.has(se.s + "x" + e)) { return true; } } return false; });
+                            await Promise.all(holey.slice(0, 12).map(async se => {
+                                let eps = null;
+                                try { const sd = await tmdb("/tv/" + st.tmdb + "/season/" + se.s); eps = (sd.episodes || []).filter(ep => ep.air_date && ep.air_date <= t).map(ep => ep.episode_number); } catch (e) { /* next time */ }
+                                (eps || []).forEach(e => {
+                                    const key = se.s + "x" + e;
+                                    if (have.has(key)) { return; }
+                                    const tr = st.tries && st.tries[key];
+                                    if (tr && (tr.n >= GAP_MAX_TRIES || now - tr.at < GAP_RETRY_DAYS * 864e5)) { return; }
+                                    miss.push([se.s, e]);
+                                });
+                            }));
+                            if (miss.length) { items.push({ imdb: x.imdb, title: x.m.title, year: x.m.year, poster: x.m.poster || "", eps: miss.sort((a, c) => a[0] - c[0] || a[1] - c[1]).slice(0, 60) }); }
+                        }
+                    }
+                    st.chk = now;
+                } catch (e) { /* TMDB hiccup: this series is looked at again on the next call */ }
+            }));
+            const cmds = batch.filter(x => gst[x.imdb].chk === now).map(x => ["HSET", "aq:gap", x.imdb, JSON.stringify(gst[x.imdb])]);
+            if (cmds.length) { await redis(cmds); }
+            return res.status(200).json({ items, checked: batch.length, left: due.length - batch.length });
+        }
+
+        if (act === "gapmark" && req.method === "POST") {
+            if (!imdbOk(b.imdb)) { return res.status(400).json({ error: "Bad imdb id" }); }
+            const st = parse((await redis([["HGET", "aq:gap", b.imdb]]))[0]) || {};
+            st.tries = st.tries || {};
+            (Array.isArray(b.eps) ? b.eps : []).slice(0, 200).forEach(p => {
+                const se = Number(p && p[0]), e = Number(p && p[1]);
+                if (se > 0 && e > 0) { const k = se + "x" + e, tr = st.tries[k] || { n: 0 }; tr.n++; tr.at = Date.now(); st.tries[k] = tr; }
+            });
+            await redis([["HSET", "aq:gap", b.imdb, JSON.stringify(st)]]);
+            return res.status(200).json({ ok: true });
         }
 
         if (act === "manual" && req.method === "POST") {      // the runner was started BY HAND (GitHub "Run workflow"): no quota reserve for ~65 min, like Admin "Run now"
