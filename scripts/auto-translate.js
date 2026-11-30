@@ -274,6 +274,8 @@ async function refillFilmsIfDue(n, meta) {
             const gr = await api("/api/stats?autoq=gaps&series=6&_r=" + Date.now(), { headers: AK() });
             if (!gr.ok || !gr.json) { log("  gaps lookup failed: " + gr.status + " " + String(gr.text).slice(0, 100)); break; }
             (gr.json.items || []).forEach(it => { gapSeries++; (it.eps || []).forEach(p => all.push({ t: { imdb: it.imdb, title: it.title, year: it.year, poster: it.poster, src: "gap", type: "tv" }, season: p[0], episode: p[1], gap: true })); });
+            if (round === 0) { log("  gap check: " + JSON.stringify(gr.json.dbg || {}) + ", checked " + gr.json.checked + ", left " + gr.json.left); }
+            else if (gr.json.dbg && gr.json.dbg.err) { log("  gap check error: " + gr.json.dbg.err); }
             if (!gr.json.left) { break; }
         }
         log("Gaps: " + all.length + " missing episodes in " + gapSeries + " series.");

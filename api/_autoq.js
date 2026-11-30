@@ -371,6 +371,7 @@ module.exports = async function autoq(req, res) {
             const due = tv.filter(x => !(gst[x.imdb] && now - (gst[x.imdb].chk || 0) < GAP_CHECK_DAYS * 864e5))
                 .sort((a, c) => ((gst[a.imdb] && gst[a.imdb].chk) || 0) - ((gst[c.imdb] && gst[c.imdb].chk) || 0));
             const batch = due.slice(0, n), items = [];
+            const dbg = { tv: tv.length, due: due.length, err: "", few: 0, full: 0 };
             await Promise.all(batch.map(async x => {
                 const st = gst[x.imdb] = gst[x.imdb] || {};
                 try {
@@ -380,6 +381,7 @@ module.exports = async function autoq(req, res) {
                         const have = new Set(Object.keys(x.m.eps || {}));
                         const seasons = seasonsOf(d).filter(se => !(se.air && se.air > t));
                         const total = seasons.reduce((a, se) => a + se.n, 0);
+                        if (!(have.size >= total * 0.5)) { dbg.few++; } else if (total > MAX_EPISODES || total <= 0) { dbg.full++; }
                         if (total > 0 && total <= MAX_EPISODES && have.size >= total * 0.5) {          // mostly finished: only the holes; a series with a few episodes done is not a "gap" job
                             const miss = [];
                             const holey = seasons.filter(se => { for (let e = 1; e <= se.n; e++) { if (!have.has(se.s + "x" + e)) { return true; } } return false; });
@@ -398,11 +400,11 @@ module.exports = async function autoq(req, res) {
                         }
                     }
                     st.chk = now;
-                } catch (e) { /* TMDB hiccup: this series is looked at again on the next call */ }
+                } catch (e) { dbg.err = String(e && e.message || e).slice(0, 120); /* TMDB hiccup: this series is looked at again on the next call */ }
             }));
             const cmds = batch.filter(x => gst[x.imdb].chk === now).map(x => ["HSET", "aq:gap", x.imdb, JSON.stringify(gst[x.imdb])]);
             if (cmds.length) { await redis(cmds); }
-            return res.status(200).json({ items, checked: batch.length, left: due.length - batch.length });
+            return res.status(200).json({ items, checked: batch.length, left: due.length - batch.length, dbg });
         }
 
         if (act === "gapmark" && req.method === "POST") {
