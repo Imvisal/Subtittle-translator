@@ -4183,3 +4183,7 @@ html[data-theme="light"] select option, html[data-theme="light"] select optgroup
     font-family: var(--font-display); font-size: 22px; font-weight: 800; color: #fff;
     pointer-events: none;
 }
+
+/* which site a subtitle file comes from (SubDL / SubSource) */
+.src-tag{display:inline-block;margin-right:8px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.3px;vertical-align:middle;background:rgba(129,140,248,.18);color:#a5b4fc;border:1px solid rgba(129,140,248,.35)}
+.src-tag.src-ss{background:rgba(45,212,191,.16);color:#5eead4;border-color:rgba(45,212,191,.35)}

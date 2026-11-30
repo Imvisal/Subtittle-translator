@@ -2637,7 +2637,7 @@ async function displaySubtitleResults(
 
                                     <strong>
 
-                                        ${escapeHTML(
+                                        <span class="src-tag${subtitle.source === "subsource" ? " src-ss" : ""}">${subtitle.source === "subsource" ? "SubSource" : "SubDL"}</span>${escapeHTML(
                                             fileName
                                         )}
 

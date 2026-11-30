@@ -560,6 +560,17 @@ module.exports = async function handler(req, res) {
         // RESPONSE
         // ==================================================
 
+        // SubSource files are added to the English list (tagged source:"subsource"; needs SUBSOURCE_API_KEY)
+        if (!isFallback) {
+            try {
+                const SS = require("./_subsource.js");
+                if (SS.key() && /^tt\d{5,10}$/.test(String(imdb_id))) {
+                    const c = await Promise.race([SS.candidates(String(imdb_id), season, episode), new Promise(r => setTimeout(() => r([]), 6000))]);
+                    c.slice(0, 8).forEach(x => unique.push(Object.assign({ fileId: x.downloadUrl, fileName: x.release, languageName: "English", language: "EN" }, x)));
+                }
+            } catch (e) { /* SubSource down or limit: SubDL results only */ }
+        }
+
         if (!unique.length && !isFallback) {
             // no English at all: try the other languages once (the answer then says fallback:true and which language)
             req.__subFallback = true;
@@ -568,19 +579,6 @@ module.exports = async function handler(req, res) {
         if (isFallback) {
             const rank = function (r) { const i = FALLBACK_LANGS.indexOf(String(r.language || "").toUpperCase().replace(/-/g, "_")); return i < 0 ? 99 : i; };
             unique.sort(function (a, b) { return rank(a) - rank(b); });
-        }
-
-        // SubDL has nothing in any language: SubSource as the last source (English files only; needs SUBSOURCE_API_KEY)
-        if (!unique.length && isFallback) {
-            try {
-                const SS = require("./_subsource.js");
-                if (SS.key() && /^tt\d{5,10}$/.test(String(imdb_id))) {
-                    const c = await SS.candidates(String(imdb_id), season, episode);
-                    if (c.length) {
-                        return res.status(200).json({ success: true, fallback: false, total: c.length, source: "subsource", results: c.map(x => Object.assign({ fileId: x.downloadUrl, languageName: "English", hearingImpaired: x.hearingImpaired }, x)) });
-                    }
-                }
-            } catch (e) { /* SubSource down or limit: just no result */ }
         }
 
         if (!unique.length) { res.setHeader("Cache-Control", "no-store"); }     // an empty answer may be a hiccup: never keep it in the CDN
