@@ -2566,7 +2566,7 @@ async function displaySubtitleResults(
             </span>
 
             <strong>
-                English Subtitles
+                Available Subtitles
             </strong>
 
         </div>
