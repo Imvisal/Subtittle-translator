@@ -33,10 +33,14 @@ async function bumpMail(subject) {
     } catch (e) { /* ignore */ }
 }
 // the auto runner (or admin) stored a Sinhala subtitle
-async function bumpAuto(imdb, type, isNew) {
+async function bumpAuto(imdb, type, isNew, gap) {
     if (!isNew) { return; }
     try {
         const d = slDay(0);
+        if (gap) {                                   // an episode the gap filler found and translated (counted apart from the normal queue)
+            await quick(g.redis([["HINCRBY", "sum:d:" + d, "gapEp", 1], ["SADD", "sum:gapser:" + d, imdb], ["EXPIRE", "sum:gapser:" + d, 40 * 86400], ["EXPIRE", "sum:d:" + d, 40 * 86400]]));
+            return;
+        }
         await quick(g.redis([["HINCRBY", "sum:d:" + d, type === "tv" ? "autoEp" : "autoFilm", 1], ["SADD", "sum:auto" + (type === "tv" ? "tv" : "film") + ":" + d, imdb],
             ["EXPIRE", "sum:auto" + (type === "tv" ? "tv" : "film") + ":" + d, 40 * 86400], ["EXPIRE", "sum:d:" + d, 40 * 86400]]));
     } catch (e) { /* ignore */ }
@@ -57,7 +61,8 @@ async function collect(day) {
         ["HGETALL", "u:info"],                  // 8 users
         ["LRANGE", "rdy:dllog", 0, 199],        // 9 recent downloads
         ["GET", "maint:cur"],                   // 10 maintenance now
-        ["HGETALL", "q:" + A.pacificDay()]      // 11 Gemini keys today (Pacific day)
+        ["HGETALL", "q:" + A.pacificDay()],     // 11 Gemini keys today (Pacific day)
+        ["SCARD", "sum:gapser:" + day]          // 12 series that got gap episodes
     ]);
     const stats = pairs(r[1]), h = pairs(r[3]), c = pairs(r[4]), q = pairs(r[11]);
     let total = 0, fresh = 0, email = 0, google = 0, other = 0;
@@ -82,7 +87,7 @@ async function collect(day) {
         active: Number(r[2]) || 0, total, fresh, email, google, other,
         gem: { ok: Number(h.ok) || 0, quota: Number(h.quota) || 0, busy: Number(h.busy) || 0, json: Number(h.json) || 0, other: Number(h.other) || 0, exhausted },
         mails: Number(c.mail) || 0, mailList: (r[5] || []).slice(0, 5),
-        autoFilms: Number(c.autoFilm) || 0, autoEps: Number(c.autoEp) || 0, autoFilmTitles: Number(r[6]) || 0, autoSeries: Number(r[7]) || 0,
+        gapEps: Number(c.gapEp) || 0, gapSeries: Number(r[12]) || 0, autoFilms: Number(c.autoFilm) || 0, autoEps: Number(c.autoEp) || 0, autoFilmTitles: Number(r[6]) || 0, autoSeries: Number(r[7]) || 0,
         maintAuto: Number(c.maintAuto) || 0, maintNow: maint && maint.mode && maint.mode !== "off" && (!maint.until || maint.until > Date.now()) && (!maint.from || maint.from <= Date.now()) ? maint.mode : "",
         comments: Number(c.comment) || 0, messages: Number(c.message) || 0, premium: Number(c.premium) || 0, requests: Number(c.request) || 0
     };
@@ -109,6 +114,7 @@ function format(d, auto) {
     L.push(bar);
     L.push("🤖 <b>AUTO RUNNER (added today)</b>");
     L.push("• Films: <b>" + d.autoFilms + "</b>   • TV episodes: <b>" + d.autoEps + "</b>" + (d.autoSeries ? "  (" + d.autoSeries + " series)" : ""));
+    L.push("• Gap filler (missing episodes filled): <b>" + d.gapEps + "</b>" + (d.gapSeries ? "  (" + d.gapSeries + " series)" : ""));
     L.push(bar);
     L.push("🔑 <b>GEMINI</b>");
     L.push("• OK: <b>" + gk.ok + "</b>   • Quota (429): <b>" + gk.quota + "</b>   • Busy: <b>" + gk.busy + "</b>");

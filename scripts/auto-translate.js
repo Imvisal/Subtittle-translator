@@ -340,7 +340,7 @@ async function refillFilmsIfDue(n, meta) {
                 continue;
             }
             noSub[id] = 0; noSubAll = 0; noSubSeries.clear();
-            const put = await post("/api/stats?ready=put", { imdb: id, title: job.t.title, year: job.t.year, poster: job.t.poster, type: job.t.type === "tv" ? "tv" : "movie", season: job.season, episode: job.episode, filename: out.filename, srt: out.srt, count: out.count, release: out.release });
+            const put = await post("/api/stats?ready=put", { imdb: id, title: job.t.title, year: job.t.year, poster: job.t.poster, type: job.t.type === "tv" ? "tv" : "movie", season: job.season, episode: job.episode, gap: job.gap ? 1 : 0, filename: out.filename, srt: out.srt, count: out.count, release: out.release });
             if (!put.ok) { throw new Error("store failed " + put.status + " " + put.text.slice(0, 120)); }
             log("  done: " + out.count + " lines" + (out.via ? " (translated from " + out.via + ": no English subtitle was available)" : ""));
             done++; failsInRow = 0;
