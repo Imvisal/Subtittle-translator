@@ -70,7 +70,7 @@ async function candidates(imdb, season, episode) {
         if (tv && !tag.test(rel)) { continue; }
         const id = idOf(s); if (id == null || seen.has(id)) { continue; }
         seen.add(id);
-        out.push({ downloadUrl: "subsource:" + id, release: rel, language: "english", hearingImpaired: hiOf(s), source: "subsource" });
+        out.push({ downloadUrl: "https://subsource.net/dl/" + id, release: rel, language: "english", hearingImpaired: hiOf(s), source: "subsource" });
     }
     out.sort((a, b) => (a.hearingImpaired ? 1 : 0) - (b.hearingImpaired ? 1 : 0));
     return out.slice(0, 12);

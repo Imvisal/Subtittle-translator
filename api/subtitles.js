@@ -570,6 +570,19 @@ module.exports = async function handler(req, res) {
             unique.sort(function (a, b) { return rank(a) - rank(b); });
         }
 
+        // SubDL has nothing in any language: SubSource as the last source (English files only; needs SUBSOURCE_API_KEY)
+        if (!unique.length && isFallback) {
+            try {
+                const SS = require("./_subsource.js");
+                if (SS.key() && /^tt\d{5,10}$/.test(String(imdb_id))) {
+                    const c = await SS.candidates(String(imdb_id), season, episode);
+                    if (c.length) {
+                        return res.status(200).json({ success: true, fallback: false, total: c.length, source: "subsource", results: c.map(x => Object.assign({ fileId: x.downloadUrl, languageName: "English", hearingImpaired: x.hearingImpaired }, x)) });
+                    }
+                }
+            } catch (e) { /* SubSource down or limit: just no result */ }
+        }
+
         if (!unique.length) { res.setHeader("Cache-Control", "no-store"); }     // an empty answer may be a hiccup: never keep it in the CDN
 
         return res.status(200).json({

@@ -7,11 +7,14 @@ const subdl = require("./_subdl.js");
 
 module.exports = async function handler(req, res) {
     // SubSource file (gap filler only, admin key needed): /api/subtitle-download?ss=<id>
-    if (req.method === "GET" && req.query && req.query.ss) {
-        if (!require("./_admin.js").isAdmin(req)) { return res.status(401).json({ error: "Admin key needed" }); }
+    const ssUrl = req.method === "GET" && req.query && /^https:\/\/subsource\.net\/dl\/[\w-]{1,40}$/.test(String(req.query.url || "")) ? String(req.query.url).split("/").pop() : "";
+    if (req.method === "GET" && req.query && (req.query.ss || ssUrl)) {
+        if (req.query.ss && !require("./_admin.js").isAdmin(req)) { return res.status(401).json({ error: "Admin key needed" }); }
+        if (await require("./_admin.js").adminGate(req, res)) { return; }
+        if (await require("./_guard.js").guard(req, res, { kind: "dl", perMin: 20, perHour: 100, perDay: 300 })) { return; }
         res.setHeader("Cache-Control", "no-store");
         try {
-            const buf = await require("./_subsource.js").fetchSrt(String(req.query.ss).replace(/[^\w-]/g, ""));
+            const buf = await require("./_subsource.js").fetchSrt(String(req.query.ss || ssUrl).replace(/[^\w-]/g, ""));
             const text = buf.toString("utf8");
             if (!text.includes("-->") && !/^Dialogue:/im.test(text)) { return res.status(422).json({ error: "Downloaded file is not a valid subtitle" }); }
             return res.status(200).json({ success: true, data: buf.toString("base64"), fileName: "subtitle.srt", size: buf.length, source: "subsource" });
