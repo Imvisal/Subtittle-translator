@@ -253,9 +253,3 @@
 .tp-season .tp-prem { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.22); font-size: 12px; font-weight: 800; letter-spacing: .02em; }
 .tp-season.is-locked { background: linear-gradient(135deg,#4a4f75,#3a3e5c); }
 .tp-season.is-locked small { margin-left: auto; }
-
-/* small download icon in front of the per-episode download count */
-.tp-ecnt:not(:empty) { display: inline-flex; align-items: center; gap: 5px; }
-.tp-ecnt:not(:empty)::before { content: ""; width: 13px; height: 13px; flex: 0 0 13px; background: currentColor; opacity: .85;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 11l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center / contain no-repeat;
-          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 11l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center / contain no-repeat; }
