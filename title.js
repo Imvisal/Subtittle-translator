@@ -102,7 +102,7 @@
                 '<span><b>Season ' + k + '</b><small>' + n + ' episode' + (n === 1 ? "" : "s") + '</small></span></button>';
         }).join("") + '</div>' : "";
         var list = (D.seasons[cur] || []).map(function (e) {
-            var left = '<span class="tp-en">E' + pad(e.e) + '</span><span class="tp-nm"><b>' + (e.name ? esc(e.name) : "Episode " + e.e) + '</b>' + (airText(e.air) ? "<small>" + airText(e.air) + "</small>" : "") + (e.ready ? '<small class="tp-ecnt" data-ec="' + cur + 'x' + e.e + '">' + ecText(epCount(cur, e.e)) + '</small>' : '') + '</span>';
+            var left = '<span class="tp-en">E' + pad(e.e) + '</span><span class="tp-nm"><b>' + (e.name ? esc(e.name) : "Episode " + e.e) + '</b>' + (airText(e.air) ? "<small>" + airText(e.air) + "</small>" : "") + (e.ready ? '<small class="tp-ecnt" data-ec="' + cur + 'x' + e.e + '" title="' + (epCount(cur, e.e) > 0 ? epCount(cur, e.e) + (epCount(cur, e.e) === 1 ? ' download' : ' downloads') : '') + '">' + ecText(epCount(cur, e.e)) + '</small>' : '') + '</span>';
             var right = e.ready ? '<button type="button" class="tp-dl" data-s="' + cur + '" data-e="' + e.e + '">' + DLI + '</button>' : '<span class="tp-soon">Coming soon<a class="tp-up" href="' + uploadUrl(cur, e.e) + '">Have the English .srt? Translate it</a></span>';
             return '<li class="tp-ep' + (e.ready ? " is-ready" : "") + '">' + left + right + '</li>';
         }).join("");
@@ -132,7 +132,8 @@
     var DLI = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
     // download counts from /api/stats?ready=count: whole show (n) and per episode (eps["<season>x<episode>"])
     var DLC = { n: 0, eps: {} };
-    function ecText(n) { return n > 0 ? n.toLocaleString("en-US") + (n === 1 ? " download" : " downloads") : ""; }
+    var ECI = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+    function ecText(n) { return n > 0 ? ECI + '<span>' + n.toLocaleString("en-US") + '</span>' : ""; }       // small icon + the number (the word "downloads" is in the tooltip)
     function epCount(s, e) { return Number(DLC.eps[s + "x" + e]) || 0; }
     function heroDl() {
         return '<div class="tp-hdl" id="tpHeroDl"' + (DLC.n < 1 ? ' hidden' : '') + '>' + DLI + '<b>' + DLC.n.toLocaleString("en-US") + '</b> downloads</div>';
@@ -145,7 +146,7 @@
         if (t) { t.outerHTML = dcountHtml(); }
         var h = document.getElementById("tpHeroDl");
         if (h) { h.outerHTML = heroDl(); }
-        document.querySelectorAll("[data-ec]").forEach(function (el) { el.textContent = ecText(Number(DLC.eps[el.getAttribute("data-ec")]) || 0); });
+        document.querySelectorAll("[data-ec]").forEach(function (el) { var n = Number(DLC.eps[el.getAttribute("data-ec")]) || 0; el.innerHTML = ecText(n); el.title = n > 0 ? n + (n === 1 ? " download" : " downloads") : ""; });
     }
     function render() { root.innerHTML = hero() + castCard() + episodes() + watchCard(); }
     render();
