@@ -507,9 +507,9 @@ function call(method, url, { headers = {}, body } = {}) {
         ok((await call("GET", "/api/stats?plan=1", { headers: { authorization: "Bearer tok-visal" } })).body.request.status === "rejected", "user sees rejected");
         // crypto option: hidden until a wallet is saved; several networks; a TxID and / or a screenshot
         ok((await call("GET", "/api/stats?plan=1")).body.cryptoOn === false, "crypto hidden without an address");
-        await act({ action: "planConfig", config: { price: "Rs. 500 / month", account: "Acc 123", cryptoNets: [{ net: "USDT TRC20", addr: "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb", amount: "2 USDT" }, { net: "USDT BEP20", addr: "0x1111111111111111111111111111111111111111", amount: "2 USDT" }, { net: "", addr: "ignored" }], enabled: true } });
+        await act({ action: "planConfig", config: { price: "Rs. 500 / month", account: "Acc 123", cryptoNets: [{ net: "USDT TRC20", addr: "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb", amount: "2 USDT" }, { net: "USDT BEP20", addr: "0x1111111111111111111111111111111111111111", amount: "2 USDT" }, { net: "", addr: "ignored" }, { net: "Binance Pay", addr: "", amount: "2 USDT" }], enabled: true } });
         pl = (await call("GET", "/api/stats?plan=1")).body;
-        ok(pl.cryptoOn === true && pl.cryptoNets.length === 2 && pl.cryptoNets[0].net === "USDT TRC20" && pl.cryptoNets[1].net === "USDT BEP20", "public plan lists the crypto networks, first is the default");
+        ok(pl.cryptoOn === true && pl.cryptoNets.length === 3 && pl.cryptoNets[0].net === "USDT TRC20" && pl.cryptoNets[1].net === "USDT BEP20", "public plan lists the crypto networks, first is the default");
         const HV = { authorization: "Bearer tok-visal" };
         ok((await call("POST", "/api/stats?plan=1", { headers: HV, body: { method: "crypto", ref: "short" } })).code === 400, "crypto TxID too short");
         ok((await call("POST", "/api/stats?plan=1", { headers: HV, body: { method: "crypto", ref: "" } })).code === 400, "crypto needs a TxID or a screenshot");

@@ -530,7 +530,7 @@ function cleanPlanCfg(c) {
         bank: String(c.bank || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, 600).trim(),
         cryptoNets: (Array.isArray(c.cryptoNets) ? c.cryptoNets : []).slice(0, 6).map(n => ({
             net: clean(n && n.net, 40), addr: clean(n && n.addr, 140).replace(/\s+/g, ""), amount: clean(n && n.amount, 40)
-        })).filter(n => n.net && n.addr),
+        })).filter(n => n.net && (n.addr || /binance\s*pay/i.test(n.net))),
         cryptoNote: String(c.cryptoNote || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, 400).trim(),
         enabled: c.enabled !== false
     };

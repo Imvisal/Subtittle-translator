@@ -214,6 +214,20 @@
         function paintInfo() {
             info.textContent = "";
             var n = nets[cur] || {};
+            var bn = /binance\s*pay/i.test(n.net || "");
+            if (bn) {
+                var qb = cls("div", "pm-qr");
+                qb.style.cssText = "text-align:center;padding:6px 0 12px";
+                var qi = new Image(); qi.src = "/binance-pay-qr.png"; qi.alt = "Binance Pay QR code";
+                qi.width = 220; qi.height = 220; qi.style.cssText = "background:#fff;border-radius:14px;padding:8px;max-width:100%;height:auto";
+                qb.appendChild(qi);
+                info.appendChild(qb);
+                info.appendChild(copyRow("Pay to", "SinSubZ"));
+                if (n.amount) { info.appendChild(copyRow("Amount", n.amount)); }
+                if (n.addr) { info.appendChild(copyRow("Binance Pay ID", n.addr)); }
+                info.appendChild(cls("div", "pm-note", "Open the Binance app, tap Scan, scan this QR code (or use the Pay ID) and pay the amount in USDT. Then send the order number or a screenshot below." + (d.cryptoNote ? "\n" + d.cryptoNote : "")));
+                return;
+            }
             info.appendChild(copyRow("Network", n.net || ""));
             if (n.amount) { info.appendChild(copyRow("Amount", n.amount)); }
             info.appendChild(copyRow("Wallet address", n.addr || ""));
