@@ -239,7 +239,18 @@
             info.appendChild(copyRow("Network", n.net || ""));
             if (n.amount) { info.appendChild(copyRow("Amount", n.amount)); }
             info.appendChild(copyRow("Wallet address", n.addr || ""));
-            info.appendChild(cls("div", "pm-note", "⚠️ Send only on the network above (" + (n.net || "") + "). Coins sent on a wrong network cannot be recovered." + (d.cryptoNote ? "\n" + d.cryptoNote : "")));
+            var wb = cls("div", "pm-warn");
+            var wi = cls("span", "pm-warn-ic");
+            wi.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3z" fill="#f5b731" stroke="#f5b731" stroke-width="2" stroke-linejoin="round"/><path d="M12 9.5v5M12 17.2v.1" stroke="#1b1300" stroke-width="2.2" stroke-linecap="round"/></svg>';   // fixed markup
+            var wt = cls("div", "pm-warn-tx");
+            wt.appendChild(cls("b", "", "Important"));
+            var wp = cls("span", "", "Send only on the ");
+            wp.appendChild(cls("strong", "", n.net || "selected"));
+            wp.appendChild(document.createTextNode(" network. Coins sent on a wrong network cannot be recovered."));
+            wt.appendChild(wp);
+            if (d.cryptoNote) { wt.appendChild(cls("span", "pm-warn-extra", d.cryptoNote)); }
+            wb.appendChild(wi); wb.appendChild(wt);
+            info.appendChild(wb);
         }
         // a small round icon per coin (Binance Pay uses the Binance logo file)
         function coinIcon(name) {

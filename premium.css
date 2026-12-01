@@ -91,3 +91,11 @@ html[data-theme="light"] .pm-page { --pm-bg:#f6f5ff; --pm-card:#ffffff; --pm-car
 .pm-m-price { margin-top: auto; font-weight: 800; font-size: 18px; color: #fbbf24; }
 .pm-choose { text-align: center; opacity: .7; margin: 6px 0 12px; }
 @media (max-width: 380px) { .pm-methods { grid-template-columns: 1fr; } }
+
+/* "Important" box under the crypto address */
+.pm-warn { display: flex; gap: 12px; align-items: flex-start; margin: 14px 0 4px; padding: 13px 14px; border-radius: 14px; background: linear-gradient(135deg, rgba(245,183,49,.16), rgba(245,130,12,.08)); border: 1px solid rgba(245,183,49,.45); box-shadow: 0 6px 20px rgba(245,160,12,.08); }
+.pm-warn-ic { flex: 0 0 22px; margin-top: 1px; line-height: 0; }
+.pm-warn-tx { font-size: 14px; line-height: 1.5; min-width: 0; }
+.pm-warn-tx b { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #ffd266; margin-bottom: 2px; }
+.pm-warn-tx strong { color: #ffd266; }
+.pm-warn-extra { display: block; margin-top: 6px; opacity: .9; white-space: pre-wrap; }
