@@ -233,10 +233,20 @@
             info.appendChild(copyRow("Wallet address", n.addr || ""));
             info.appendChild(cls("div", "pm-note", "⚠️ Send only on the network above (" + (n.net || "") + "). Coins sent on a wrong network cannot be recovered." + (d.cryptoNote ? "\n" + d.cryptoNote : "")));
         }
+        // a small round icon per coin (Binance Pay uses the Binance logo file)
+        function coinIcon(name) {
+            var n = String(name || "");
+            var w = el("span"); w.style.cssText = "flex:0 0 30px;width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font:800 16px/1 system-ui,sans-serif;overflow:hidden";
+            if (/binance\s*pay|binance/i.test(n)) { w.style.background = "#1e2329"; var im = new Image(); im.src = "/binance-logo.png"; im.alt = ""; im.style.cssText = "width:20px;height:20px"; w.appendChild(im); return w; }
+            var map = [[/ltc|litecoin/i, "#345d9d", "Ł"], [/btc|bitcoin/i, "#f7931a", "₿"], [/eth|erc20/i, "#627eea", "Ξ"], [/usdc/i, "#2775ca", "$"], [/usdt|tether|trc20|bep20/i, "#26a17b", "₮"], [/trx|tron/i, "#eb0029", "T"], [/bnb/i, "#f3ba2f", "B"]];
+            for (var k = 0; k < map.length; k++) { if (map[k][0].test(n)) { w.style.background = map[k][1]; w.textContent = map[k][2]; return w; } }
+            w.style.background = "#6b6f99"; w.textContent = "¤"; return w;
+        }
         if (nets.length > 1) {
             nets.forEach(function (n, i) {
                 var b = cls("button", "pm-method" + (i === 0 ? " on" : "")); b.type = "button";
-                b.style.minWidth = "0"; b.style.flex = "1 1 120px";
+                b.style.minWidth = "0"; b.style.flex = "1 1 120px"; b.style.alignItems = "center"; b.style.gap = "10px";
+                b.appendChild(coinIcon(n.net));
                 var t = cls("span", "pm-m-txt"); t.appendChild(cls("b", "", n.net));
                 b.appendChild(t);
                 b.addEventListener("click", function () {
