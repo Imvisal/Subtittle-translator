@@ -99,3 +99,7 @@ html[data-theme="light"] .pm-page { --pm-bg:#f6f5ff; --pm-card:#ffffff; --pm-car
 .pm-warn-tx b { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #ffd266; margin-bottom: 2px; }
 .pm-warn-tx strong { color: #ffd266; }
 .pm-warn-extra { display: block; margin-top: 6px; opacity: .9; white-space: pre-wrap; }
+
+/* centred "OR" between two ways of sending proof */
+.pm-or { display: flex; align-items: center; gap: 12px; margin: 16px 0 4px; font-size: 12px; font-weight: 800; letter-spacing: .14em; color: var(--pm-dim, #9a98b8); }
+.pm-or::before, .pm-or::after { content: ""; flex: 1; height: 1px; background: rgba(154,152,184,.3); }

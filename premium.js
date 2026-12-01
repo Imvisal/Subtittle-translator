@@ -305,7 +305,8 @@
         send.appendChild(cls("label", "pm-label", "Transaction ID (TxID / hash)"));
         var tx = cls("input", "pm-input"); tx.maxLength = 120; tx.placeholder = "Paste the transaction ID"; tx.autocomplete = "off"; tx.spellcheck = false;
         send.appendChild(tx);
-        send.appendChild(cls("label", "pm-label", "or a screenshot of the payment"));
+        send.appendChild(cls("div", "pm-or", "OR"));
+        send.appendChild(cls("label", "pm-label", "Screenshot of the payment"));
         var drop = cls("label", "pm-drop");
         var hint = el("span", "📷  Tap to choose a screenshot");
         var file = el("input"); file.type = "file"; file.accept = "image/*";
