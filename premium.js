@@ -73,13 +73,14 @@
         tb.appendChild(tbody); cmp.appendChild(tb); box.appendChild(cmp);
 
         // two ways to pay: the buyer picks one first, then only that part is shown
-        var both = d.paypal && d.bankOn;
+        var nMethods = (d.paypal ? 1 : 0) + (d.bankOn ? 1 : 0) + (d.cryptoOn ? 1 : 0);
+        var both = nMethods > 1;
         var area = cls("div", "pm-area");
         var tiles = {};
         function pick(m) {
             area.textContent = "";
             Object.keys(tiles).forEach(function (k) { tiles[k].classList.toggle("on", k === m); tiles[k].setAttribute("aria-pressed", k === m ? "true" : "false"); });
-            if (m === "paypal") { area.appendChild(paypalCard(d)); } else if (m === "bank") { renderBank(d, area); }
+            if (m === "paypal") { area.appendChild(paypalCard(d)); } else if (m === "bank") { renderBank(d, area); } else if (m === "crypto") { renderCrypto(d, area); }
             else { area.appendChild(cls("p", "pm-choose", "Choose how you want to pay 👆")); }
             if (m && both) { try { area.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) { /* ignore */ } }
         }
@@ -94,12 +95,13 @@
         if (both) {
             box.appendChild(cls("h2", "pm-pick-h", "How do you want to pay?"));
             var row = cls("div", "pm-methods");
-            row.appendChild(tile("paypal", "💳", "Card or PayPal", "Instant, Premium switches on at once", "$" + d.usd));
-            row.appendChild(tile("bank", "🏦", "Bank transfer", "Send a slip, we approve within a day", d.price || ""));
+            if (d.paypal) { row.appendChild(tile("paypal", "💳", "Card or PayPal", "Instant, Premium switches on at once", "$" + d.usd)); }
+            if (d.bankOn) { row.appendChild(tile("bank", "🏦", "Bank transfer", "Send a slip, we approve within a day", d.price || "")); }
+            if (d.cryptoOn) { row.appendChild(tile("crypto", "🪙", "Crypto", "Send the coin, paste the TxID, we approve within a day", d.cryptoAmount || "")); }
             box.appendChild(row);
         }
         box.appendChild(area);
-        pick(!both ? (d.paypal ? "paypal" : "bank") : (d.request && d.request.status !== "approved" ? "bank" : ""));
+        pick(!both ? (d.paypal ? "paypal" : (d.bankOn ? "bank" : "crypto")) : (d.request && d.request.status !== "approved" ? (d.request.method === "crypto" ? "crypto" : "bank") : ""));
     }
 
     function renderBank(d, box) {
@@ -177,6 +179,71 @@
             go.disabled = true; go.textContent = "Sending…";
             shrink(file.files[0]).then(function (slip) { return api("POST", { ref: ref.value.trim(), slip: slip }); })
                 .then(function () { load(); })
+                .catch(function (e) { msg.textContent = e.message; go.disabled = false; go.textContent = "Send for approval"; });
+        });
+        send.appendChild(go); send.appendChild(msg);
+        box.appendChild(send);
+        box.appendChild(tgLink());
+    }
+
+    // Crypto: the buyer sends the coin to our wallet, pastes the transaction ID (and may add a screenshot); we check it on the blockchain and approve
+    function renderCrypto(d, box) {
+        var how = card("How to pay with crypto");
+        var ol = cls("ol", "pm-steps");
+        ["Send exactly the amount below to our wallet address, on the right network.", "Copy the transaction ID (TxID / hash) from your wallet or exchange.", "Sign in, paste the TxID and send.", "We check the payment on the blockchain and switch Premium on, usually within a day."].forEach(function (t) { ol.appendChild(el("li", t)); });
+        how.appendChild(ol);
+        var bank = cls("div", "pm-bank");
+        [["Coin and network", d.cryptoNet], ["Amount", d.cryptoAmount], ["Wallet address", d.cryptoAddr]].forEach(function (x) {
+            if (!x[1]) { return; }
+            var row = cls("div", "pm-row");
+            var txt = el("div");
+            txt.appendChild(el("small", x[0]));
+            var st = el("strong", x[1]); st.style.wordBreak = "break-all";
+            txt.appendChild(st);
+            var cp = cls("button", "pm-copy", "Copy"); cp.type = "button";
+            cp.addEventListener("click", function () {
+                var done = function () { cp.textContent = "Copied ✓"; cp.classList.add("ok"); setTimeout(function () { cp.textContent = "Copy"; cp.classList.remove("ok"); }, 1500); };
+                if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(x[1]).then(done).catch(function () { cp.textContent = "Hold to copy"; }); }
+                else { var ta = document.createElement("textarea"); ta.value = x[1]; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (e) { /* ignore */ } ta.remove(); }
+            });
+            row.appendChild(txt); row.appendChild(cp);
+            bank.appendChild(row);
+        });
+        bank.appendChild(cls("div", "pm-note", "⚠️ Use the network shown above. Coins sent on a wrong network cannot be recovered." + (d.cryptoNote ? "\n" + d.cryptoNote : "")));
+        how.appendChild(bank);
+        box.appendChild(how);
+
+        var send = card("Send your transaction ID");
+        if (!d.signedIn) {
+            send.appendChild(el("p", "Sign in so we know which account to upgrade.", "color:inherit;opacity:.8;margin:0"));
+            var b = cls("button", "pm-btn g", "Sign in"); b.type = "button";
+            b.addEventListener("click", function () {
+                b.disabled = true;
+                (window.__sinsubzSignIn ? window.__sinsubzSignIn() : Promise.resolve()).catch(function () { /* ignore */ }).then(load);
+            });
+            send.appendChild(b);
+            box.appendChild(send);
+            box.appendChild(tgLink());
+            return;
+        }
+        if (d.request && d.request.status === "pending") {
+            box.appendChild(cls("div", "pm-pending", "⏳ Your request (" + d.request.ref + ") is waiting for approval. We usually check within a day."));
+            box.appendChild(tgLink());
+            return;
+        }
+        if (d.request && d.request.status === "rejected") {
+            send.appendChild(cls("div", "pm-bad", "Your last request was not approved. Check the TxID and the amount, then send it again."));
+        }
+        send.appendChild(cls("label", "pm-label", "Transaction ID (TxID / hash)"));
+        var tx = cls("input", "pm-input"); tx.maxLength = 120; tx.placeholder = "Paste the transaction ID"; tx.autocomplete = "off"; tx.spellcheck = false;
+        send.appendChild(tx);
+        var msg = cls("p", "pm-msg");
+        var go = cls("button", "pm-btn", "Send for approval"); go.type = "button";
+        go.addEventListener("click", function () {
+            msg.textContent = "";
+            if (!/^[A-Za-z0-9:_-]{16,120}$/.test(tx.value.replace(/\s+/g, ""))) { msg.textContent = "Paste the full transaction ID (TxID)."; return; }
+            go.disabled = true; go.textContent = "Sending…";
+            api("POST", { method: "crypto", ref: tx.value.replace(/\s+/g, "") }).then(function () { load(); })
                 .catch(function (e) { msg.textContent = e.message; go.disabled = false; go.textContent = "Send for approval"; });
         });
         send.appendChild(go); send.appendChild(msg);

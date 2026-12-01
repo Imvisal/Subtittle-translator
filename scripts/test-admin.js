@@ -28,7 +28,7 @@ function run(c) {
         case "HGETALL": return Object.entries(db.hash[k] || {}).flat();
         case "LPUSH": (db.list[k] = db.list[k] || []).unshift(a[0]); return db.list[k].length;
         case "LTRIM": db.list[k] = (db.list[k] || []).slice(a[0], a[1] + 1); return "OK";
-        case "LRANGE": return (db.list[k] || []).slice(a[0], a[1] + 1);
+        case "LRANGE": return (db.list[k] || []).slice(a[0], Number(a[1]) === -1 ? undefined : a[1] + 1);
         case "LLEN": return (db.list[k] || []).length;
         case "ZINCRBY": { const z = (db.z = db.z || {}); const m = (z[k] = z[k] || {}); m[a[1]] = (m[a[1]] || 0) + Number(a[0]); return String(m[a[1]]); }
         case "ZREVRANGE": { const m = (db.z || {})[k] || {}; return Object.entries(m).sort((x, y) => y[1] - x[1]).slice(a[0], a[1] + 1).flatMap(([n, c]) => [n, String(c)]); }
@@ -505,6 +505,19 @@ function call(method, url, { headers = {}, body } = {}) {
         const rid = (await call("GET", "/api/stats?admin=1", { headers: A })).body.plan.requests.find(x => x.status === "pending").id;
         ok((await act({ action: "planReject", id: rid })).code === 200, "rejected");
         ok((await call("GET", "/api/stats?plan=1", { headers: { authorization: "Bearer tok-visal" } })).body.request.status === "rejected", "user sees rejected");
+        // crypto option: hidden until a wallet address is saved; a TxID is enough (no photo)
+        ok((await call("GET", "/api/stats?plan=1")).body.cryptoOn === false, "crypto hidden without an address");
+        await act({ action: "planConfig", config: { price: "Rs. 500 / month", account: "Acc 123", cryptoNet: "USDT (TRC20)", cryptoAddr: "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb", cryptoAmount: "3 USDT", enabled: true } });
+        pl = (await call("GET", "/api/stats?plan=1")).body;
+        ok(pl.cryptoOn === true && pl.cryptoNet === "USDT (TRC20)" && pl.cryptoAmount === "3 USDT" && /^T9yD14/.test(pl.cryptoAddr), "public plan shows the crypto option");
+        const HV = { authorization: "Bearer tok-visal" };
+        ok((await call("POST", "/api/stats?plan=1", { headers: HV, body: { method: "crypto", ref: "short" } })).code === 400, "crypto TxID too short");
+        const TX = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
+        ok((await call("POST", "/api/stats?plan=1", { headers: HV, body: { method: "crypto", ref: TX } })).code === 200, "crypto request sent without a photo");
+        const cq = (await call("GET", "/api/stats?admin=1", { headers: A })).body.plan.requests.find(x => x.status === "pending" && x.method === "crypto");
+        ok(cq && cq.ref === TX, "admin sees the crypto request with its TxID");
+        await act({ action: "planReject", id: cq.id });
+        ok((await call("POST", "/api/stats?plan=1", { headers: { authorization: "Bearer tok-nimal" }, body: { method: "crypto", ref: TX } })).code === 409, "the same TxID cannot be used twice");
     }
 
     // ---- e-mail to the owner on a new Premium request ----

@@ -239,7 +239,14 @@
                 <div><label for="plBranch">Branch</label><input id="plBranch" maxlength="80" style="width:100%"></div>
                 <div><label for="plAcc">Account number</label><input id="plAcc" maxlength="40" style="width:100%"></div>
             </div>
-            <label for="plBank">Extra note for the payer (optional). Everyone can see the bank details.</label>
+            <h2 style="margin-top:14px;font-size:1rem">Crypto (optional, USDT or any coin)</h2>
+            <div class="two">
+                <div><label for="plCNet">Coin and network (e.g. USDT on TRON / TRC20)</label><input id="plCNet" maxlength="80" style="width:100%"></div>
+                <div><label for="plCAmt">Amount (e.g. 3 USDT)</label><input id="plCAmt" maxlength="40" style="width:100%"></div>
+            </div>
+            <label for="plCAddr">Wallet address (leave empty to hide the crypto option)</label><input id="plCAddr" maxlength="140" style="width:100%">
+            <label for="plCNote">Note for the payer (optional)</label><input id="plCNote" maxlength="400" style="width:100%">
+            <label for="plBank" style="margin-top:10px;display:block">Extra note for the payer (optional). Everyone can see the bank details.</label>
             <textarea id="plBank" maxlength="600" rows="4" style="width:100%;padding:11px 13px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit"></textarea>
             <div class="row" style="margin-top:8px"><button id="plSave" type="button">Save</button><a class="btn ghost" href="/premium.html" target="_blank" rel="noopener">Open buy page</a></div>
             <h2 style="margin-top:18px" id="plReqTitle">Requests</h2>

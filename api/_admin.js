@@ -528,6 +528,8 @@ function cleanPlanCfg(c) {
         price: clean(c.price, 40),
         holder: clean(c.holder, 80), bankName: clean(c.bankName, 80), branch: clean(c.branch, 80), account: clean(c.account, 40),
         bank: String(c.bank || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, 600).trim(),
+        cryptoNet: clean(c.cryptoNet, 80), cryptoAddr: clean(c.cryptoAddr, 140).replace(/\s+/g, ""), cryptoAmount: clean(c.cryptoAmount, 40),
+        cryptoNote: String(c.cryptoNote || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, 400).trim(),
         enabled: c.enabled !== false
     };
 }
@@ -545,7 +547,8 @@ async function planPublic(req, res) {
         const cfg = Object.assign({ price: "", bank: "", enabled: false }, parse(r[0]) || {});
         const out = {
             bankOn: !!(cfg.enabled && (cfg.bank || cfg.account)), paypal: ppOn(), usd: ppOn() ? ppPrice() : "",
-            enabled: !!((cfg.enabled && (cfg.bank || cfg.account)) || ppOn()), price: cfg.price, bank: cfg.bank || "",
+            cryptoOn: !!(cfg.enabled && cfg.cryptoAddr), cryptoNet: cfg.cryptoNet || "", cryptoAddr: cfg.cryptoAddr || "", cryptoAmount: cfg.cryptoAmount || "", cryptoNote: cfg.cryptoNote || "",
+            enabled: !!((cfg.enabled && (cfg.bank || cfg.account || cfg.cryptoAddr)) || ppOn()), price: cfg.price, bank: cfg.bank || "",
             holder: cfg.holder || "", bankName: cfg.bankName || "", branch: cfg.branch || "", account: cfg.account || "", days: 30,
             movies: envNum("PREMIUM_MOVIES_PER_DAY", 10), episodes: envNum("PREMIUM_EPISODES_PER_DAY", 30),
             freeMovies: envNum("LIMIT_MOVIES_PER_DAY", 2), freeEpisodes: envNum("LIMIT_EPISODES_PER_DAY", 5),
@@ -555,7 +558,7 @@ async function planPublic(req, res) {
             const until = Number(r[1]) || 0;
             out.until = until > Date.now() ? until : 0;
             const mine = Object.values(pairs(r[2])).map(parse).filter(x => x && x.uk === key).sort((a, b) => b.t - a.t)[0];
-            out.request = mine ? { t: mine.t, status: mine.status, ref: mine.ref } : null;
+            out.request = mine ? { t: mine.t, status: mine.status, ref: mine.ref, method: mine.method || "" } : null;
         }
         return res.status(200).json(out);
     } catch (e) {
@@ -575,25 +578,34 @@ async function planSubmit(req, res) {
         const b = req.body && typeof req.body === "object" ? req.body : {};
         if (b.paypal === "create") { return await paypalCreate(res, who, key); }
         if (b.paypal === "capture") { return await paypalCapture(res, who, key, b); }
-        const ref = clean(b.ref, 80);
-        if (ref.length < 3) { return res.status(400).json({ error: "Write the transfer reference or the name on the transfer." }); }
+        const isCrypto = b.method === "crypto";
+        const ref = isCrypto ? clean(b.ref, 120).replace(/\s+/g, "") : clean(b.ref, 80);
+        if (isCrypto ? !/^[A-Za-z0-9:_-]{16,120}$/.test(ref) : ref.length < 3) {
+            return res.status(400).json({ error: isCrypto ? "Paste the transaction ID (TxID / hash) of your payment." : "Write the transfer reference or the name on the transfer." });
+        }
         const slip = String(b.slip || "");
-        if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(slip) || slip.length > 700000) {
-            return res.status(400).json({ error: "Upload a photo of the slip (JPG or PNG, a small file)." });
+        if (slip || !isCrypto) {
+            if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(slip) || slip.length > 700000) {
+                return res.status(400).json({ error: "Upload a photo of the slip (JPG or PNG, a small file)." });
+            }
         }
         const [all] = await redis([["HGETALL", "prem:req"]]);
         if (Object.values(pairs(all)).map(parse).some(x => x && x.uk === key && x.status === "pending")) {
             return res.status(409).json({ error: "You already have a request waiting for approval." });
         }
+        if (isCrypto && Object.values(pairs(all)).map(parse).some(x => x && x.method === "crypto" && String(x.ref).toLowerCase() === ref.toLowerCase())) {
+            return res.status(409).json({ error: "This transaction ID was already sent." });
+        }
         const [n] = await redis([["INCR", "prem:rl:" + key], ["EXPIRE", "prem:rl:" + key, 86400]]);
         if (Number(n) > 3) { return res.status(429).json({ error: "Too many requests today. Try again tomorrow." }); }
         const id = require("crypto").randomBytes(6).toString("hex");
         const rec = { id: id, uk: key, name: clean(who.name, 60), email: clean(who.email, 120), ref: ref, t: Date.now(), status: "pending" };
-        await redis([["SET", "prem:slip:" + id, slip, "EX", 90 * 86400], ["HSET", "prem:req", id, JSON.stringify(rec)]]);
+        if (isCrypto) { rec.method = "crypto"; }
+        await redis([].concat(slip ? [["SET", "prem:slip:" + id, slip, "EX", 90 * 86400]] : [], [["HSET", "prem:req", id, JSON.stringify(rec)]]));
         await logActivity("premium", "Premium request: " + (rec.name || rec.email));
         await notifyOwner(
             "SinSubz: new Premium request from " + (rec.name || rec.email),
-            "A new Premium request is waiting.\n\nName: " + rec.name + "\nEmail: " + rec.email + "\nReference: " + rec.ref +
+            (isCrypto ? "A new CRYPTO Premium request is waiting. Check the transaction on the blockchain explorer (amount, address, network).\n\nName: " : "A new Premium request is waiting.\n\nName: ") + rec.name + "\nEmail: " + rec.email + (isCrypto ? "\nTxID: " : "\nReference: ") + rec.ref +
             "\nTime: " + new Date(rec.t).toISOString() + "\n\nCheck your bank, then approve or reject it here:\nhttps://sinsubs.site/admin.html (Premium tab)\n"
         );
         return res.status(200).json({ ok: true });
