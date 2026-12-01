@@ -86,7 +86,10 @@
         }
         function tile(key, icon, title, sub, price) {
             var b = cls("button", "pm-method"); b.type = "button";
-            b.appendChild(cls("span", "pm-m-ico", icon));
+            var ic = cls("span", "pm-m-ico");
+            if (icon === "coin") { ic.innerHTML = '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#f5b731"/><circle cx="16" cy="16" r="10.5" fill="none" stroke="#b9780b" stroke-width="2"/><path d="M13 10.5h4.2a2.7 2.7 0 0 1 0 5.4H13m0 0h4.8a2.8 2.8 0 0 1 0 5.6H13m0-11v11m2-13v2m0 11v2" fill="none" stroke="#7a4a05" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; }   // fixed markup
+            else { ic.textContent = icon; }
+            b.appendChild(ic);
             var t = cls("span", "pm-m-txt"); t.appendChild(cls("b", "", title)); t.appendChild(cls("small", "", sub)); b.appendChild(t);
             if (price) { b.appendChild(cls("span", "pm-m-price", price)); }
             b.addEventListener("click", function () { pick(key); });
@@ -97,7 +100,7 @@
             var row = cls("div", "pm-methods");
             if (d.paypal) { row.appendChild(tile("paypal", "💳", "Card or PayPal", "Instant, Premium switches on at once", "$" + d.usd)); }
             if (d.bankOn) { row.appendChild(tile("bank", "🏦", "Bank transfer", "Send a slip, we approve within a day", d.price || "")); }
-            if (d.cryptoOn) { row.appendChild(tile("crypto", "🪙", "Crypto", "Send the coin, paste the TxID, we approve within a day", ((d.cryptoNets && d.cryptoNets[0] && d.cryptoNets[0].amount) || ""))); }
+            if (d.cryptoOn) { row.appendChild(tile("crypto", "coin", "Crypto", "USDT, Litecoin, Binance Pay and more. We approve within a day", ((d.cryptoNets && d.cryptoNets[0] && d.cryptoNets[0].amount) || ""))); }
             box.appendChild(row);
         }
         box.appendChild(area);
