@@ -566,7 +566,7 @@ async function planPublic(req, res) {
             const until = Number(r[1]) || 0;
             out.until = until > Date.now() ? until : 0;
             const mine = Object.values(pairs(r[2])).map(parse).filter(x => x && x.uk === key).sort((a, b) => b.t - a.t)[0];
-            out.request = mine ? { t: mine.t, status: mine.status, ref: mine.ref, method: mine.method || "" } : null;
+            out.request = mine ? { t: mine.t, status: mine.status, ref: mine.ref, method: mine.method || "", net: mine.net || "" } : null;
         }
         return res.status(200).json(out);
     } catch (e) {
