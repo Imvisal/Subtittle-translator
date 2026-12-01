@@ -74,7 +74,7 @@
 
         // two ways to pay: the buyer picks one first, then only that part is shown
         var isBn = function (n) { return /binance\s*pay/i.test((n && n.net) || ""); };
-        var hasCrypto = !!(d.cryptoOn && (d.cryptoNets || []).some(function (n) { return !isBn(n); }));
+        var hasCrypto = !!(d.cryptoOn && (d.cryptoNets || []).length);          // the Crypto tile lists every network, Binance Pay included
         var hasBinance = !!(d.cryptoOn && (d.cryptoNets || []).some(isBn));
         var nMethods = (d.paypal ? 1 : 0) + (d.bankOn ? 1 : 0) + (hasCrypto ? 1 : 0) + (hasBinance ? 1 : 0);
         var both = nMethods > 1;
@@ -105,11 +105,11 @@
             if (d.paypal) { row.appendChild(tile("paypal", "💳", "Card or PayPal", "Instant, Premium switches on at once", "$" + d.usd)); }
             if (d.bankOn) { row.appendChild(tile("bank", "🏦", "Bank transfer", "Send a slip, we approve within a day", d.price || "")); }
             if (hasBinance) { var bnn = d.cryptoNets.filter(isBn)[0]; row.appendChild(tile("binance", "binance", "Binance Pay", "Scan the QR in the Binance app. We approve within a day", (bnn && bnn.amount) || "")); }
-            if (hasCrypto) { row.appendChild(tile("crypto", "coin", "Crypto", "USDT, Litecoin and more. We approve within a day", ((d.cryptoNets || []).filter(function (n) { return !isBn(n); })[0] || {}).amount || "")); }
+            if (hasCrypto) { row.appendChild(tile("crypto", "coin", "Crypto", "USDT, Litecoin, Binance Pay and more. We approve within a day", ((d.cryptoNets || [])[0] || {}).amount || "")); }
             box.appendChild(row);
         }
         box.appendChild(area);
-        pick(!both ? (d.paypal ? "paypal" : (d.bankOn ? "bank" : (hasCrypto ? "crypto" : "binance"))) : (d.request && d.request.status !== "approved" ? (d.request.method === "crypto" ? (/binance\s*pay/i.test(d.request.net || "") ? "binance" : "crypto") : "bank") : ""));
+        pick(!both ? (d.paypal ? "paypal" : (d.bankOn ? "bank" : "crypto")) : (d.request && d.request.status !== "approved" ? (d.request.method === "crypto" ? (/binance\s*pay/i.test(d.request.net || "") ? "binance" : "crypto") : "bank") : ""));
     }
 
     function renderBank(d, box) {
@@ -196,7 +196,7 @@
 
     // Crypto: the buyer picks a network, sends the coin to our wallet for it, then pastes the transaction ID and / or adds a screenshot; we check it on the blockchain and approve
     function renderCrypto(d, box, binanceOnly) {
-        var nets = (d.cryptoNets || []).filter(function (n) { return /binance\s*pay/i.test(n.net || "") === !!binanceOnly; });
+        var nets = (d.cryptoNets || []).filter(function (n) { return !binanceOnly || /binance\s*pay/i.test(n.net || ""); });
         var cur = 0;
         var how = card(binanceOnly ? "How to pay with Binance Pay" : "How to pay with crypto");
         var ol = cls("ol", "pm-steps");
