@@ -39,25 +39,25 @@
         if (!planFilled) {
             planFilled = true;
             $("plPrice").value = pl.config.price || ""; $("plBank").value = pl.config.bank || "";
-            $("plHolder").value = pl.config.holder || ""; $("plBankName").value = pl.config.bankName || ""; $("plBranch").value = pl.config.branch || ""; $("plAcc").value = pl.config.account || ""; $("plCNet").value = pl.config.cryptoNet || ""; $("plCAmt").value = pl.config.cryptoAmount || ""; $("plCAddr").value = pl.config.cryptoAddr || ""; $("plCNote").value = pl.config.cryptoNote || ""; $("plOn").checked = pl.config.enabled !== false;
+            $("plHolder").value = pl.config.holder || ""; $("plBankName").value = pl.config.bankName || ""; $("plBranch").value = pl.config.branch || ""; $("plAcc").value = pl.config.account || ""; (function () { var ns = pl.config.cryptoNets && pl.config.cryptoNets.length ? pl.config.cryptoNets : (pl.config.cryptoAddr ? [{ net: pl.config.cryptoNet || "", addr: pl.config.cryptoAddr, amount: pl.config.cryptoAmount || "" }] : []); for (var i = 0; i < 4; i++) { var n = ns[i] || {}; $("plCN" + i).value = n.net || ""; $("plCA" + i).value = n.addr || ""; $("plCM" + i).value = n.amount || ""; } })(); $("plCNote").value = pl.config.cryptoNote || ""; $("plOn").checked = pl.config.enabled !== false;
         }
         var host = $("plReqs"); host.textContent = "";
         if (!pl.requests.length) { host.appendChild(el("p", "empty", "No requests yet.")); }
         pl.requests.forEach(function (q) {
             var row = el("div"); row.style.cssText = "border-top:1px solid var(--line);padding:10px 0";
             row.appendChild(el("div", "", (q.name || "(no name)") + " · " + (q.email || "") + " · " + q.status + (q.until ? " until " + new Date(q.until).toISOString().slice(0, 10) : "")));
-            row.appendChild(el("small", "", (q.method === "crypto" ? "Crypto TxID: " : "Ref: ") + q.ref + " · " + when(q.t)));
+            row.appendChild(el("small", "", (q.method === "crypto" ? "Crypto " + (q.net || "") + " TxID: " : "Ref: ") + q.ref + " · " + when(q.t)));
             if (q.status === "pending") {
                 var bar = el("div", "row"); bar.style.marginTop = "6px";
                 var img = el("img"); img.style.cssText = "display:none;max-width:100%;max-height:420px;border-radius:10px;margin-top:8px";
                 var view = el("button", "ghost mini", "View slip");
                 view.type = "button";
-                if (q.method === "crypto") { view.textContent = "View screenshot (optional)"; }
+                if (q.method === "crypto") { view.textContent = "View screenshot"; }
                 view.addEventListener("click", function () {
                     view.disabled = true;
                     postAction({ action: "planSlip", id: q.id }).then(function (d) {
                         view.disabled = false;
-                        if (/^data:image\//.test(d.slip)) { img.src = d.slip; img.style.display = "block"; } else { window.alert(q.method === "crypto" ? "No screenshot (not required for crypto). Check the TxID on the blockchain explorer." : "No slip photo found."); }
+                        if (/^data:image\//.test(d.slip)) { img.src = d.slip; img.style.display = "block"; } else { window.alert(q.method === "crypto" ? "No screenshot was sent. Check the TxID on the blockchain explorer." : "No slip photo found."); }
                     }).catch(function (e) { view.disabled = false; window.alert(e.message); });
                 });
                 var ok = el("button", "mini", "Approve 30 days"); ok.type = "button";
@@ -1256,7 +1256,7 @@
         $("sub").textContent = "Locked.";
     });
     $("plSave").addEventListener("click", function () {
-        postAction({ action: "planConfig", config: { price: $("plPrice").value, holder: $("plHolder").value, bankName: $("plBankName").value, branch: $("plBranch").value, account: $("plAcc").value, cryptoNet: $("plCNet").value, cryptoAmount: $("plCAmt").value, cryptoAddr: $("plCAddr").value, cryptoNote: $("plCNote").value, bank: $("plBank").value, enabled: $("plOn").checked } })
+        postAction({ action: "planConfig", config: { price: $("plPrice").value, holder: $("plHolder").value, bankName: $("plBankName").value, branch: $("plBranch").value, account: $("plAcc").value, cryptoNets: [0, 1, 2, 3].map(function (i) { return { net: $("plCN" + i).value, addr: $("plCA" + i).value, amount: $("plCM" + i).value }; }), cryptoNote: $("plCNote").value, bank: $("plBank").value, enabled: $("plOn").checked } })
             .then(function () { window.alert("Saved."); }).catch(function (e) { window.alert(e.message); });
     });
     $("anSend").addEventListener("click", function () {

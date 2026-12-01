@@ -239,12 +239,12 @@
                 <div><label for="plBranch">Branch</label><input id="plBranch" maxlength="80" style="width:100%"></div>
                 <div><label for="plAcc">Account number</label><input id="plAcc" maxlength="40" style="width:100%"></div>
             </div>
-            <h2 style="margin-top:14px;font-size:1rem">Crypto (optional, USDT or any coin)</h2>
-            <div class="two">
-                <div><label for="plCNet">Coin and network (e.g. USDT on TRON / TRC20)</label><input id="plCNet" maxlength="80" style="width:100%"></div>
-                <div><label for="plCAmt">Amount (e.g. 3 USDT)</label><input id="plCAmt" maxlength="40" style="width:100%"></div>
-            </div>
-            <label for="plCAddr">Wallet address (leave empty to hide the crypto option)</label><input id="plCAddr" maxlength="140" style="width:100%">
+            <h2 style="margin-top:14px;font-size:1rem">Crypto (optional)</h2>
+            <p class="empty" style="margin:0 0 6px">One row per network. The buyer picks a network and sees only that address. The first row is the default. Empty rows are ignored; with no rows the crypto option is hidden.</p>
+            <div class="two" style="grid-template-columns:1fr 2fr 1fr"><div><input id="plCN0" maxlength="40" placeholder="Network, e.g. USDT TRC20" style="width:100%"></div><div><input id="plCA0" maxlength="140" placeholder="Wallet address" style="width:100%"></div><div><input id="plCM0" maxlength="40" placeholder="Amount (e.g. 2 USDT)" style="width:100%"></div></div>
+            <div class="two" style="grid-template-columns:1fr 2fr 1fr"><div><input id="plCN1" maxlength="40" placeholder="Network, e.g. USDT BEP20" style="width:100%"></div><div><input id="plCA1" maxlength="140" placeholder="Wallet address" style="width:100%"></div><div><input id="plCM1" maxlength="40" placeholder="Amount (e.g. 2 USDT)" style="width:100%"></div></div>
+            <div class="two" style="grid-template-columns:1fr 2fr 1fr"><div><input id="plCN2" maxlength="40" placeholder="Network, e.g. USDT ERC20" style="width:100%"></div><div><input id="plCA2" maxlength="140" placeholder="Wallet address" style="width:100%"></div><div><input id="plCM2" maxlength="40" placeholder="Amount (e.g. 2 USDT)" style="width:100%"></div></div>
+            <div class="two" style="grid-template-columns:1fr 2fr 1fr"><div><input id="plCN3" maxlength="40" placeholder="Network, e.g. BTC" style="width:100%"></div><div><input id="plCA3" maxlength="140" placeholder="Wallet address" style="width:100%"></div><div><input id="plCM3" maxlength="40" placeholder="Amount (e.g. 2 USDT)" style="width:100%"></div></div>
             <label for="plCNote">Note for the payer (optional)</label><input id="plCNote" maxlength="400" style="width:100%">
             <label for="plBank" style="margin-top:10px;display:block">Extra note for the payer (optional). Everyone can see the bank details.</label>
             <textarea id="plBank" maxlength="600" rows="4" style="width:100%;padding:11px 13px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit"></textarea>

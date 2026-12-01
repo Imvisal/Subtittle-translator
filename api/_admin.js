@@ -528,10 +528,18 @@ function cleanPlanCfg(c) {
         price: clean(c.price, 40),
         holder: clean(c.holder, 80), bankName: clean(c.bankName, 80), branch: clean(c.branch, 80), account: clean(c.account, 40),
         bank: String(c.bank || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, 600).trim(),
-        cryptoNet: clean(c.cryptoNet, 80), cryptoAddr: clean(c.cryptoAddr, 140).replace(/\s+/g, ""), cryptoAmount: clean(c.cryptoAmount, 40),
+        cryptoNets: (Array.isArray(c.cryptoNets) ? c.cryptoNets : []).slice(0, 6).map(n => ({
+            net: clean(n && n.net, 40), addr: clean(n && n.addr, 140).replace(/\s+/g, ""), amount: clean(n && n.amount, 40)
+        })).filter(n => n.net && n.addr),
         cryptoNote: String(c.cryptoNote || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, 400).trim(),
         enabled: c.enabled !== false
     };
+}
+
+// the wallets the owner saved: [{net, addr, amount}] (older saves had one cryptoNet / cryptoAddr / cryptoAmount)
+function cryptoNetsOf(cfg) {
+    if (cfg && Array.isArray(cfg.cryptoNets) && cfg.cryptoNets.length) { return cfg.cryptoNets; }
+    return cfg && cfg.cryptoAddr ? [{ net: cfg.cryptoNet || "USDT TRC20", addr: cfg.cryptoAddr, amount: cfg.cryptoAmount || "" }] : [];
 }
 
 // GET /api/stats?plan=1 -> price, bank details and the signed-in user's own request / premium status
@@ -547,8 +555,8 @@ async function planPublic(req, res) {
         const cfg = Object.assign({ price: "", bank: "", enabled: false }, parse(r[0]) || {});
         const out = {
             bankOn: !!(cfg.enabled && (cfg.bank || cfg.account)), paypal: ppOn(), usd: ppOn() ? ppPrice() : "",
-            cryptoOn: !!(cfg.enabled && cfg.cryptoAddr), cryptoNet: cfg.cryptoNet || "", cryptoAddr: cfg.cryptoAddr || "", cryptoAmount: cfg.cryptoAmount || "", cryptoNote: cfg.cryptoNote || "",
-            enabled: !!((cfg.enabled && (cfg.bank || cfg.account || cfg.cryptoAddr)) || ppOn()), price: cfg.price, bank: cfg.bank || "",
+            cryptoOn: !!(cfg.enabled && cryptoNetsOf(cfg).length), cryptoNets: cryptoNetsOf(cfg), cryptoNote: cfg.cryptoNote || "",
+            enabled: !!((cfg.enabled && (cfg.bank || cfg.account || cryptoNetsOf(cfg).length)) || ppOn()), price: cfg.price, bank: cfg.bank || "",
             holder: cfg.holder || "", bankName: cfg.bankName || "", branch: cfg.branch || "", account: cfg.account || "", days: 30,
             movies: envNum("PREMIUM_MOVIES_PER_DAY", 10), episodes: envNum("PREMIUM_EPISODES_PER_DAY", 30),
             freeMovies: envNum("LIMIT_MOVIES_PER_DAY", 2), freeEpisodes: envNum("LIMIT_EPISODES_PER_DAY", 5),
@@ -579,12 +587,24 @@ async function planSubmit(req, res) {
         if (b.paypal === "create") { return await paypalCreate(res, who, key); }
         if (b.paypal === "capture") { return await paypalCapture(res, who, key, b); }
         const isCrypto = b.method === "crypto";
-        const ref = isCrypto ? clean(b.ref, 120).replace(/\s+/g, "") : clean(b.ref, 80);
-        if (isCrypto ? !/^[A-Za-z0-9:_-]{16,120}$/.test(ref) : ref.length < 3) {
-            return res.status(400).json({ error: isCrypto ? "Paste the transaction ID (TxID / hash) of your payment." : "Write the transfer reference or the name on the transfer." });
-        }
+        let ref = isCrypto ? clean(b.ref, 120).replace(/\s+/g, "") : clean(b.ref, 80);
         const slip = String(b.slip || "");
-        if (slip || !isCrypto) {
+        let netName = "";
+        if (isCrypto) {
+            // a TxID, a screenshot of the payment, or both (at least one)
+            if (ref && !/^[A-Za-z0-9:_-]{16,120}$/.test(ref)) { return res.status(400).json({ error: "That transaction ID does not look right. Paste the full TxID (hash) or send a screenshot." }); }
+            if (!ref && !slip) { return res.status(400).json({ error: "Paste the transaction ID (TxID) or add a screenshot of the payment." }); }
+            if (!ref) { ref = "(screenshot)"; }
+            const [cfgRaw] = await redis([["GET", "prem:cfg"]]);
+            const nets = cryptoNetsOf(parse(cfgRaw) || {});
+            const pick = nets.find(n => n.net === String(b.net || "")) || nets[0];
+            if (!pick) { return res.status(400).json({ error: "Crypto payment is not available right now." }); }
+            netName = pick.net;
+            if (slip && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(slip) || slip.length > 700000)) {
+                return res.status(400).json({ error: "Upload the screenshot as a JPG or PNG (a small file)." });
+            }
+        } else {
+            if (ref.length < 3) { return res.status(400).json({ error: "Write the transfer reference or the name on the transfer." }); }
             if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(slip) || slip.length > 700000) {
                 return res.status(400).json({ error: "Upload a photo of the slip (JPG or PNG, a small file)." });
             }
@@ -593,19 +613,19 @@ async function planSubmit(req, res) {
         if (Object.values(pairs(all)).map(parse).some(x => x && x.uk === key && x.status === "pending")) {
             return res.status(409).json({ error: "You already have a request waiting for approval." });
         }
-        if (isCrypto && Object.values(pairs(all)).map(parse).some(x => x && x.method === "crypto" && String(x.ref).toLowerCase() === ref.toLowerCase())) {
+        if (isCrypto && ref !== "(screenshot)" && Object.values(pairs(all)).map(parse).some(x => x && x.method === "crypto" && String(x.ref).toLowerCase() === ref.toLowerCase())) {
             return res.status(409).json({ error: "This transaction ID was already sent." });
         }
         const [n] = await redis([["INCR", "prem:rl:" + key], ["EXPIRE", "prem:rl:" + key, 86400]]);
         if (Number(n) > 3) { return res.status(429).json({ error: "Too many requests today. Try again tomorrow." }); }
         const id = require("crypto").randomBytes(6).toString("hex");
         const rec = { id: id, uk: key, name: clean(who.name, 60), email: clean(who.email, 120), ref: ref, t: Date.now(), status: "pending" };
-        if (isCrypto) { rec.method = "crypto"; }
+        if (isCrypto) { rec.method = "crypto"; rec.net = netName; }
         await redis([].concat(slip ? [["SET", "prem:slip:" + id, slip, "EX", 90 * 86400]] : [], [["HSET", "prem:req", id, JSON.stringify(rec)]]));
         await logActivity("premium", "Premium request: " + (rec.name || rec.email));
         await notifyOwner(
             "SinSubz: new Premium request from " + (rec.name || rec.email),
-            (isCrypto ? "A new CRYPTO Premium request is waiting. Check the transaction on the blockchain explorer (amount, address, network).\n\nName: " : "A new Premium request is waiting.\n\nName: ") + rec.name + "\nEmail: " + rec.email + (isCrypto ? "\nTxID: " : "\nReference: ") + rec.ref +
+            (isCrypto ? "A new CRYPTO Premium request is waiting. Check the transaction on the blockchain explorer (amount, address, network).\n\nName: " : "A new Premium request is waiting.\n\nName: ") + rec.name + "\nEmail: " + rec.email + (isCrypto ? "\nNetwork: " + netName + "\nTxID: " : "\nReference: ") + rec.ref +
             "\nTime: " + new Date(rec.t).toISOString() + "\n\nCheck your bank, then approve or reject it here:\nhttps://sinsubs.site/admin.html (Premium tab)\n"
         );
         return res.status(200).json({ ok: true });

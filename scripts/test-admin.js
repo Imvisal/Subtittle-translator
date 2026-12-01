@@ -505,19 +505,25 @@ function call(method, url, { headers = {}, body } = {}) {
         const rid = (await call("GET", "/api/stats?admin=1", { headers: A })).body.plan.requests.find(x => x.status === "pending").id;
         ok((await act({ action: "planReject", id: rid })).code === 200, "rejected");
         ok((await call("GET", "/api/stats?plan=1", { headers: { authorization: "Bearer tok-visal" } })).body.request.status === "rejected", "user sees rejected");
-        // crypto option: hidden until a wallet address is saved; a TxID is enough (no photo)
+        // crypto option: hidden until a wallet is saved; several networks; a TxID and / or a screenshot
         ok((await call("GET", "/api/stats?plan=1")).body.cryptoOn === false, "crypto hidden without an address");
-        await act({ action: "planConfig", config: { price: "Rs. 500 / month", account: "Acc 123", cryptoNet: "USDT (TRC20)", cryptoAddr: "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb", cryptoAmount: "3 USDT", enabled: true } });
+        await act({ action: "planConfig", config: { price: "Rs. 500 / month", account: "Acc 123", cryptoNets: [{ net: "USDT TRC20", addr: "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb", amount: "2 USDT" }, { net: "USDT BEP20", addr: "0x1111111111111111111111111111111111111111", amount: "2 USDT" }, { net: "", addr: "ignored" }], enabled: true } });
         pl = (await call("GET", "/api/stats?plan=1")).body;
-        ok(pl.cryptoOn === true && pl.cryptoNet === "USDT (TRC20)" && pl.cryptoAmount === "3 USDT" && /^T9yD14/.test(pl.cryptoAddr), "public plan shows the crypto option");
+        ok(pl.cryptoOn === true && pl.cryptoNets.length === 2 && pl.cryptoNets[0].net === "USDT TRC20" && pl.cryptoNets[1].net === "USDT BEP20", "public plan lists the crypto networks, first is the default");
         const HV = { authorization: "Bearer tok-visal" };
         ok((await call("POST", "/api/stats?plan=1", { headers: HV, body: { method: "crypto", ref: "short" } })).code === 400, "crypto TxID too short");
+        ok((await call("POST", "/api/stats?plan=1", { headers: HV, body: { method: "crypto", ref: "" } })).code === 400, "crypto needs a TxID or a screenshot");
         const TX = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
-        ok((await call("POST", "/api/stats?plan=1", { headers: HV, body: { method: "crypto", ref: TX } })).code === 200, "crypto request sent without a photo");
+        ok((await call("POST", "/api/stats?plan=1", { headers: HV, body: { method: "crypto", ref: TX, net: "USDT BEP20" } })).code === 200, "crypto request sent with a TxID");
         const cq = (await call("GET", "/api/stats?admin=1", { headers: A })).body.plan.requests.find(x => x.status === "pending" && x.method === "crypto");
-        ok(cq && cq.ref === TX, "admin sees the crypto request with its TxID");
+        ok(cq && cq.ref === TX && cq.net === "USDT BEP20", "admin sees the crypto request with its TxID and network");
         await act({ action: "planReject", id: cq.id });
         ok((await call("POST", "/api/stats?plan=1", { headers: { authorization: "Bearer tok-nimal" }, body: { method: "crypto", ref: TX } })).code === 409, "the same TxID cannot be used twice");
+        const shot = "data:image/jpeg;base64," + Buffer.from("fake-shot").toString("base64");
+        ok((await call("POST", "/api/stats?plan=1", { headers: { authorization: "Bearer tok-nimal" }, body: { method: "crypto", ref: "", slip: shot, net: "nope" } })).code === 200, "a screenshot alone is enough (unknown network falls back to the first)");
+        const sq = (await call("GET", "/api/stats?admin=1", { headers: A })).body.plan.requests.find(x => x.status === "pending" && x.method === "crypto");
+        ok(sq && sq.net === "USDT TRC20" && (await act({ action: "planSlip", id: sq.id })).body.slip === shot, "admin can view the screenshot");
+        await act({ action: "planReject", id: sq.id });
     }
 
     // ---- e-mail to the owner on a new Premium request ----
