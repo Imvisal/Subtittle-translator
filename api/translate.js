@@ -338,6 +338,33 @@ Return ONLY JSON like {"Name":"සිංහල"} with exactly these keys: ${JSON
     } catch (e) { return {}; }
 }
 
+// A visitor's OWN key (header x-user-gemini-key), used only when the site's keys are out of quota. Nothing about it is stored or logged,
+// and it never touches the shared cooldown / counters of the site's keys.
+async function generateWithUserKey(prompt, userKey) {
+    let last = { status: 429, error: "Your own Gemini key is out of quota too.", code: "QUOTA_EXHAUSTED" };
+    for (const model of getModels()) {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), KEY_TIMEOUT_MS);
+        try {
+            const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+                signal: ctl.signal, method: "POST",
+                headers: { "Content-Type": "application/json", "x-goog-api-key": userKey },
+                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: /^gemma/i.test(model) ? { temperature: 0.3, maxOutputTokens: 8192 } : { responseMimeType: "application/json", temperature: 0.3, maxOutputTokens: 16384 } })
+            });
+            const raw = await r.text(); clearTimeout(timer);
+            let data = null; try { data = JSON.parse(raw); } catch (e) { /* below */ }
+            if (r.ok && data) { return { data, key: 0, model, own: true }; }
+            if (r.status === 401 || r.status === 403 || (r.status === 400 && /api key|not valid|permission|billing/i.test(String(data && data.error && data.error.message)))) {
+                return { status: 400, error: "Your own Gemini key was not accepted by Google. Check it on your profile page.", code: "OWN_KEY_REJECTED" };
+            }
+            if (r.status === 429) { last = { status: 429, error: "Your own Gemini key is out of quota too.", code: "QUOTA_EXHAUSTED" }; continue; }
+            if (r.status === 404 || r.status === 503 || r.status === 500) { continue; }
+            return { status: r.status, error: String((data && data.error && data.error.message) || "Gemini error").slice(0, 200) };
+        } catch (e) { clearTimeout(timer); last = { status: 504, error: "Gemini did not answer.", code: "" }; }
+    }
+    return last;
+}
+
 async function generateWithFallback(prompt, premium) {
     const trail = [];
     const out = await generateInner(prompt, trail, premium);
@@ -974,6 +1001,15 @@ ${JSON.stringify(inputItems)}
             let generated = forceMt
                 ? { error: "forced", status: 429, code: "QUOTA_EXHAUSTED" }
                 : await generateWithFallback(buildPrompt(pending), premiumReq);
+
+            // the site's own keys are out of quota (or down): carry on with the visitor's own key, if they saved one
+            if (generated && generated.error && !isRunner && !forceMt && (generated.code === "QUOTA_EXHAUSTED" || generated.status === 503 || Number(generated.status) >= 500)) {
+                const ownKey = String(req.headers["x-user-gemini-key"] || "").trim();
+                if (/^AIza[0-9A-Za-z_\-]{30,60}$/.test(ownKey)) {
+                    const og = await generateWithUserKey(buildPrompt(pending), ownKey);
+                    if (!og.error || og.code === "OWN_KEY_REJECTED") { generated = og; }
+                }
+            }
 
             if (generated && generated.code === "KEY_REJECTED") {      // every key is dead: after a few of these translating pauses by itself (maintenance)
                 try { await require("./_admin.js").maintAutoTrip(generated.detail); } catch (e) { /* ignore */ }
