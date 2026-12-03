@@ -950,11 +950,17 @@
                 var state = aqTab === "d" ? "done" : (it === firstPending ? "NOW" : (it.todo && it.todo.length ? "waiting" : "no subtitle yet"));
                 var film = it.type === "movie";
                 var txt = el("div", "", "");
+                // progress badge in front of the title: a tick for a finished film, done / total for a series
+                var full = film ? !!it.done : (it.total > 0 && it.done >= it.total);
+                var pb = el("span", "", film ? (it.done ? "\u2713" : "\u2013") : it.done + "/" + it.total);
+                pb.title = film ? (it.done ? "Translated" : "Not translated yet") : it.done + " of " + it.total + " episodes translated";
+                pb.style.cssText = "display:inline-block;min-width:44px;text-align:center;margin-right:8px;padding:2px 9px;border-radius:999px;font-weight:800;font-size:12.5px;vertical-align:1px;border:1px solid " + (full ? "rgba(54,224,140,.55);background:rgba(54,224,140,.16);color:#5df0a8" : "rgba(143,134,255,.5);background:rgba(143,134,255,.14);color:#b9b4ff");
+                txt.appendChild(pb);
                 txt.appendChild(el("b", "", (i + 1) + ". " + it.title + (it.year ? " (" + it.year + ")" : "") + " "));
                 txt.appendChild(el("span", "tag", film ? "Film" : "Series"));
                 txt.appendChild(document.createTextNode(" "));
                 txt.appendChild(el("span", "tag", state));
-                txt.appendChild(el("div", "muted", (film ? (it.done ? "translated" : "not translated yet") : it.done + " / " + it.total + " episodes") + (it.skipped ? " · " + it.skipped + " waiting for an English subtitle" : "") + " · from " + (it.src || "?")));
+                txt.appendChild(el("div", "muted", (film ? (it.done ? "translated" : "not translated yet") : it.done + " of " + it.total + " episodes translated") + (it.skipped ? " · " + it.skipped + " with no subtitle on SubDL in any language" : "") + " · from " + (it.src || "?")));
                 txt.style.flex = "1 1 160px";
                 row.appendChild(txt);
                 if (aqTab === "w") {
