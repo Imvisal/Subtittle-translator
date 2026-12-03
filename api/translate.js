@@ -625,7 +625,7 @@ module.exports = async function handler(req, res) {
         // the owner's scheduled runner (GitHub Actions, scripts/auto-translate.js) sends the admin key
         const isRunner = require("./_admin.js").isAdmin(req);
 
-        // The runner only gets the share of the daily Gemini quota above RUNNER_RESERVE_PCT (default 50% is kept for visitors)
+        // The runner may use the whole daily Gemini quota (RUNNER_RESERVE_PCT, if set in Vercel, keeps that share for visitors)
         if (isRunner) {
             // last hour before the Pacific-midnight reset (about 12:30-13:30 in Sri Lanka): what is left would be lost anyway,
             // so the runner may use almost all of it (keeps RUNNER_LAST_HOUR_RESERVE_PCT, default 8%). Any other time: 50% stays for visitors.
@@ -633,7 +633,9 @@ module.exports = async function handler(req, res) {
             const lastHour = pacHour === 23;
             const reserve = Number(process.env.RUNNER_RESERVE_PCT);
             const reserveLast = Number(process.env.RUNNER_LAST_HOUR_RESERVE_PCT);
-            let keep = lastHour ? (Number.isFinite(reserveLast) ? reserveLast : 8) : (Number.isFinite(reserve) ? reserve : 50);
+            // no reserve by default: the auto runs (scheduled or by hand) may use the whole Gemini quota. Set RUNNER_RESERVE_PCT /
+            // RUNNER_LAST_HOUR_RESERVE_PCT in Vercel to keep a share for visitors again.
+            let keep = lastHour ? (Number.isFinite(reserveLast) ? reserveLast : 0) : (Number.isFinite(reserve) ? reserve : 0);
             // "Run now" in the admin panel: no quota limit at all while that run lasts (flag aq:manual, 65 minutes)
             try { const gg = require("./_google"); if (gg.hasRedis() && (await gg.redis([["GET", "aq:manual"]]))[0]) { keep = 0; } } catch (e) { /* keep the normal limit */ }
             if (keep > 0 && (await require("./_admin.js").quotaLeftPct()) <= keep) {
