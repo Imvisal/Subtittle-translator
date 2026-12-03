@@ -144,6 +144,10 @@ function call(method, url, { headers = {}, body } = {}) {
         await aq("GET", "avail&imdb=tt1111111");
         ok(subdlCalls === n1, "autoq avail: second ask is served from the cache");
         ok((await aq("GET", "avail&imdb=tt9999999")).code === 404, "autoq avail: not in the list");
+        const dv = await aq("GET", "avail&imdb=tt7777777&seasons=1:3:2020-01-01,2:5:2999-01-01");
+        ok(dv.code === 200 && dv.body.total === 3 && dv.body.avail === 2, "autoq avail: a Discover title (not in the list) is described in the URL, future season ignored");
+        const dm = await aq("GET", "avail&imdb=tt8888888&kind=movie");
+        ok(dm.code === 200 && dm.body.total === 1 && dm.body.avail === 1, "autoq avail: a Discover film");
         global.fetch = prevF;
         await call("POST", "/api/stats?ready=del", { headers: AKH, body: { imdb: "tt1111111" } });     // leave the Ready store as it was
     }

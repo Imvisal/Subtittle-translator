@@ -294,7 +294,10 @@ module.exports = async function autoq(req, res) {
                 if (cv && Date.now() - cv.t < 12 * 3600e3) { return res.status(200).json(cv); }
             }
             const { list } = await readList();
-            const item = list.find(x => x.imdb === imdb);
+            let item = list.find(x => x.imdb === imdb);
+            if (!item && (q(req).kind === "movie" || q(req).seasons)) {          // a Discover title: kind=movie, or seasons=1:10:2020-01-01,2:8:2021-02-02
+                item = { imdb, type: q(req).kind === "movie" ? "movie" : "tv", seasons: String(q(req).seasons || "").split(",").slice(0, 40).map(x => { const [s, n, air] = x.split(":"); return { s: Number(s) || 0, n: Number(n) || 0, air: /^\d{4}-\d{2}-\d{2}$/.test(air || "") ? air : "" }; }).filter(x => x.s > 0 && x.n > 0) };
+            }
             if (!item) { return res.status(404).json({ error: "Not in the list" }); }
             const out = Object.assign({ t: Date.now() }, await subdlAvail(item));
             if (!out.error) { await redis([["SET", ck, JSON.stringify(out), "EX", 12 * 3600]]); }

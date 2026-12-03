@@ -668,9 +668,21 @@
                     else { setTag(r, "background:#12361f;color:#7fe6a1", "no Sinhala sub \u2713"); }
                 }).catch(function () { r.found = null; setTag(r, "", "could not check"); });
         }
+        // the SubDL badge, one title at a time
+        var availQ = [], availBusy = false;
+        function pumpAvail(g) {
+            if (availBusy || !availQ.length || g !== gen) { return; }
+            var r = availQ.shift(); availBusy = true;
+            var film = r.it.type === "movie";
+            var url = "/api/stats?autoq=avail&imdb=" + encodeURIComponent(r.it.imdb) + (film ? "&kind=movie" : "&seasons=" + encodeURIComponent((r.it.seasons || []).map(function (x) { return x.s + ":" + x.n + ":" + (x.air || ""); }).join(",")));
+            fetch(url, { headers: { "x-admin-key": KEY }, cache: "no-store" })
+                .then(function (x) { return x.json().catch(function () { return null; }); })
+                .then(function (d) { aqPaint(r.pb, film, d); }).catch(function () { aqPaint(r.pb, film, null); })
+                .then(function () { availBusy = false; pumpAvail(g); });
+        }
         function pump(g) {
             while (running < 2 && queue.length && g === gen) {
-                (function (r) { running++; check(r).then(function () { running--; refresh(); pump(g); }); })(queue.shift());
+                (function (r) { running++; check(r).then(function () { running--; refresh(); pump(g); }); availQ.push(r); pumpAvail(g); })(queue.shift());
             }
         }
         function add(r, top) {
@@ -686,12 +698,15 @@
             var left = el("div", "", ""); left.style.cssText = "display:flex;gap:10px;align-items:center;min-width:0";
             if (it.poster) { var im = document.createElement("img"); im.src = it.poster; im.alt = ""; im.width = 40; im.style.borderRadius = "6px"; left.appendChild(im); }
             var tx = el("div", "", "");
-            tx.appendChild(el("b", "", it.title + (it.year ? " (" + it.year + ")" : "") + (it.rating ? "  \u2605 " + it.rating : "")));
+            var dpb = aqBadge();
+            var tl = el("div", "", ""); tl.appendChild(dpb);
+            tl.appendChild(el("b", "", it.title + (it.year ? " (" + it.year + ")" : "") + (it.rating ? "  \u2605 " + it.rating : "")));
+            tx.appendChild(tl);
             tx.appendChild(el("div", "muted", it.type === "movie" ? "Film" : it.total + " episodes \u00b7 " + it.seasons.length + " season(s)"));
             var tag = el("span", "tag", "checking..."); tag.style.marginTop = "4px"; tag.style.display = "inline-block"; tx.appendChild(tag);
             left.appendChild(tx); row.appendChild(left);
             var acts = el("div", "", ""); acts.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
-            var r = { it: it, el: row, tag: tag, acts: acts, found: undefined, btns: [] };
+            var r = { it: it, el: row, tag: tag, acts: acts, found: undefined, btns: [], pb: dpb };
             if (it.inList) { acts.appendChild(el("span", "tag", "already in the list")); }
             else {
                 var a1 = el("button", "btn", "Add"), a2 = el("button", "btn ghost", "Add first"); a1.type = a2.type = "button";
@@ -702,7 +717,7 @@
         }
         function fetchPage(p, fresh) {
             load.disabled = more.disabled = true; msg.textContent = "Loading...";
-            if (fresh) { gen++; out.textContent = ""; rows = []; queue = []; running = 0; }
+            if (fresh) { gen++; out.textContent = ""; rows = []; queue = []; availQ = []; running = 0; }
             fetch("/api/stats?autoq=discover&kind=" + $("dcKind").value + "&list=" + $("dcList").value + "&lang=" + $("dcLang").value + "&page=" + p, { headers: H, cache: "no-store" })
                 .then(function (r) { return r.json(); }).then(function (d) {
                     if (d.error) { msg.textContent = d.error; return; }
@@ -892,26 +907,33 @@
         // on the window (not the handle): moving the row in the page would drop a capture held by the handle
         window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
     }
+    // paints one SubDL badge: film tick / cross, series "episodes with a subtitle / episodes aired"
+    function aqPaint(pb, film, d) {
+        var st = function (bg, bd, col) { pb.style.background = bg; pb.style.borderColor = bd; pb.style.color = col; };
+        if (!d || d.error) { pb.textContent = "?"; pb.title = (d && d.error) || "SubDL did not answer"; st("rgba(255,255,255,.06)", "rgba(255,255,255,.2)", "#aaa"); return; }
+        if (film) {
+            pb.textContent = d.avail ? "\u2713" : "\u2717";
+            pb.title = d.avail ? "SubDL has a subtitle for this film" : "SubDL has no subtitle for this film yet";
+            if (d.avail) { st("rgba(54,224,140,.16)", "rgba(54,224,140,.55)", "#5df0a8"); } else { st("rgba(255,110,110,.14)", "rgba(255,110,110,.5)", "#ff9a9a"); }
+            return;
+        }
+        pb.textContent = d.avail + "/" + d.total;
+        pb.title = "SubDL has a subtitle for " + d.avail + " of " + d.total + " episodes" + (d.partial ? " (at least; a very long list was cut)" : "") + ". " + (d.seasons || []).map(function (x) { return "S" + x.s + ": " + x.have + "/" + x.n; }).join(", ");
+        if (d.total && d.avail >= d.total) { st("rgba(54,224,140,.16)", "rgba(54,224,140,.55)", "#5df0a8"); }
+        else if (!d.avail) { st("rgba(255,110,110,.14)", "rgba(255,110,110,.5)", "#ff9a9a"); }
+        else { st("rgba(245,183,49,.15)", "rgba(245,183,49,.5)", "#ffd266"); }
+    }
+    function aqBadge() {
+        var pb = el("span", "", "\u2026");
+        pb.title = "Checking SubDL...";
+        pb.style.cssText = "display:inline-block;min-width:44px;text-align:center;margin-right:8px;padding:2px 9px;border-radius:999px;font-weight:800;font-size:12.5px;vertical-align:1px;border:1px solid rgba(143,134,255,.5);background:rgba(143,134,255,.14);color:#b9b4ff";
+        return pb;
+    }
     // fills the SubDL badges one title at a time (the server keeps each answer for 12 hours)
     var aqSeq = 0;
     function aqCheckAvail(queue) {
         var my = ++aqSeq, i = 0;
-        function paint(x, d) {
-            var pb = x.pb;
-            var st = function (bg, bd, col) { pb.style.background = bg; pb.style.borderColor = bd; pb.style.color = col; };
-            if (!d || d.error) { pb.textContent = "?"; pb.title = (d && d.error) || "SubDL did not answer"; st("rgba(255,255,255,.06)", "rgba(255,255,255,.2)", "#aaa"); return; }
-            if (x.film) {
-                pb.textContent = d.avail ? "\u2713" : "\u2717";
-                pb.title = d.avail ? "SubDL has a subtitle for this film" : "SubDL has no subtitle for this film yet";
-                if (d.avail) { st("rgba(54,224,140,.16)", "rgba(54,224,140,.55)", "#5df0a8"); } else { st("rgba(255,110,110,.14)", "rgba(255,110,110,.5)", "#ff9a9a"); }
-                return;
-            }
-            pb.textContent = d.avail + "/" + d.total;
-            pb.title = "SubDL has a subtitle for " + d.avail + " of " + d.total + " episodes" + (d.partial ? " (at least; a very long list was cut)" : "") + ". " + (d.seasons || []).map(function (s) { return "S" + s.s + ": " + s.have + "/" + s.n; }).join(", ");
-            if (d.total && d.avail >= d.total) { st("rgba(54,224,140,.16)", "rgba(54,224,140,.55)", "#5df0a8"); }
-            else if (!d.avail) { st("rgba(255,110,110,.14)", "rgba(255,110,110,.5)", "#ff9a9a"); }
-            else { st("rgba(245,183,49,.15)", "rgba(245,183,49,.5)", "#ffd266"); }
-        }
+        var paint = function (x, d) { aqPaint(x.pb, x.film, d); };
         function next() {
             if (my !== aqSeq || i >= queue.length) { return; }
             var x = queue[i++];
@@ -982,9 +1004,7 @@
                 var txt = el("div", "", "");
                 // badge in front of the title = what SubDL has (checked live, any language we can translate): a tick for a film,
                 // episodes with a subtitle / episodes aired for a series. The translated count is in the line below.
-                var pb = el("span", "", "\u2026");
-                pb.title = "Checking SubDL...";
-                pb.style.cssText = "display:inline-block;min-width:44px;text-align:center;margin-right:8px;padding:2px 9px;border-radius:999px;font-weight:800;font-size:12.5px;vertical-align:1px;border:1px solid rgba(143,134,255,.5);background:rgba(143,134,255,.14);color:#b9b4ff";
+                var pb = aqBadge();
                 aqAvailQ.push({ it: it, pb: pb, film: film });
                 txt.appendChild(pb);
                 txt.appendChild(el("b", "", (i + 1) + ". " + it.title + (it.year ? " (" + it.year + ")" : "") + " "));
