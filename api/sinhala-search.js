@@ -417,6 +417,15 @@ function buildCandidateUrls(
     ------------------------------
     */
 
+    if (source.name === "PirateLK") {          // https://piratelk.com/drishyam-the-conclusion-2026-sinhala-subtitles/
+
+        urls.push(
+            `https://piratelk.com/${slug}-${year}-sinhala-subtitles/`,
+            `https://piratelk.com/${slug}-${year}-sinhala-subtitle/`
+        );
+
+    }
+
     if (source.name === "Baiscope") {
 
         urls.push(
