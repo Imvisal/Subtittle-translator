@@ -573,6 +573,14 @@
                 setTimeout(runnerStatus, 4000);
             }).catch(function () { $("arMsg").textContent = "Could not start."; }).then(function () { gp.disabled = false; });
         }); }
+        var fl = $("arFilmList");
+        if (fl) { fl.addEventListener("click", function () {
+            fl.disabled = true; $("arMsg").textContent = "Starting the films-list run...";
+            runnerCall("startfilmlist").then(function (d) {
+                $("arMsg").textContent = d.started ? "Started: the films of the list, from the top. It takes about a minute to begin; watch the Logs tab. It stops by itself after 60 minutes." : (d.error || "Could not start.");
+                setTimeout(runnerStatus, 4000);
+            }).catch(function () { $("arMsg").textContent = "Could not start."; }).then(function () { fl.disabled = false; });
+        }); }
         var w = $("arAll");
         if (w) { w.addEventListener("click", function () {
             w.disabled = true; $("arMsg").textContent = "Starting the whole-list run...";
@@ -883,7 +891,7 @@
         }).catch(function () { ["sdBars", "sdBars2"].forEach(function (i) { var b = $(i); if (b) { b.textContent = "Could not load."; } }); });
     }
 
-    var aqTab = "w";
+    var aqTab = "w", aqKind = "a";
     // drag a list row up or down (pointer events: works with a mouse and with a finger); on release the new order is saved
     function aqDrag(ev, handle, row, host) {
         if (ev.button != null && ev.button > 0) { return; }
@@ -973,7 +981,14 @@
             var tw = $("aqTabW"), td = $("aqTabD");
             if (tw) { tw.textContent = "Working (" + workList.length + ")"; tw.className = aqTab === "w" ? "btn" : "btn ghost"; }
             if (td) { td.textContent = "Done (" + doneList.length + ")"; td.className = aqTab === "d" ? "btn" : "btn ghost"; }
-            var shown = aqTab === "d" ? doneList : workList;
+            var kindOf = function (x) { return x.type === "movie" ? "f" : "s"; };
+            [["aqKA", "a", "All", null], ["aqKS", "s", "Series", "s"], ["aqKF", "f", "Films", "f"]].forEach(function (k) {
+                var b = $(k[0]); if (!b) { return; }
+                var n = k[3] ? (aqTab === "d" ? doneList : workList).filter(function (x) { return kindOf(x) === k[3]; }).length : (aqTab === "d" ? doneList : workList).length;
+                b.textContent = k[2] + " (" + n + ")"; b.className = aqKind === k[1] ? "btn" : "btn ghost";
+                if (!b.__b) { b.__b = 1; b.addEventListener("click", function () { aqKind = k[1]; loadQueue(); }); }
+            });
+            var shown = (aqTab === "d" ? doneList : workList).filter(function (x) { return aqKind === "a" || kindOf(x) === aqKind; });
             if (aqTab === "d" && doneList.length) {
                 var ra = el("button", "btn", "Remove all " + doneList.length + " done");
                 ra.type = "button"; ra.style.marginBottom = "6px";
@@ -992,7 +1007,7 @@
                 row.style.cssText = "justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap";
                 row.setAttribute("data-imdb", it.imdb);
                 if (i >= AQ_SHOW) { row.style.display = "none"; aqMore.push(row); }
-                if (aqTab === "w") {            // drag handle: move the item up or down (mouse or finger)
+                if (aqTab === "w" && aqKind === "a") {            // drag handle (only in the full list: moving inside a filtered view would give a wrong order): move the item up or down (mouse or finger)
                     var hd = el("span", "", "\u2630");
                     hd.title = "Drag up or down to change the order";
                     hd.style.cssText = "cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;padding:6px 8px;font-size:18px;line-height:1;opacity:.75;flex:none";

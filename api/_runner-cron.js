@@ -92,6 +92,14 @@ module.exports = async function runnerCron(req, res) {
             if (r.status !== 204) { return res.status(502).json({ error: "GitHub answered " + r.status }); }
             return res.status(200).json({ ok: true, started: true });
         }
+        if (act === "startfilmlist") {
+            if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going" }); }
+            // "Run films list": only the films of the Auto list (aq:only = "@films", read by the runner)
+            try { await g.redis([["DEL", "aq:stop"], ["SET", "aq:manual", "1", "EX", "3900"], ["SET", "aq:all", "1", "EX", "3900"], ["SET", "aq:only", "@films", "EX", "3900"]]); } catch (e) { /* ignore */ }
+            const r = await gh("/actions/workflows/auto-translate.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { source: "manual" } }) });
+            if (r.status !== 204) { return res.status(502).json({ error: "GitHub answered " + r.status }); }
+            return res.status(200).json({ ok: true, started: true });
+        }
         if (act === "startall") {
             if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going" }); }
             // "Run whole list": the series run, but it also translates the films of the list (flag aq:all, read by the runner)

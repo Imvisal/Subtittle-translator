@@ -268,10 +268,11 @@
         <div class="card">
             <h2>Run the auto translator <span id="arState" class="tag"></span></h2>
             <p class="muted" style="margin:0 0 10px">It starts by itself every day in the last hour before the Gemini reset. Use these to run it right now (it uses the quota that is available now) or to stop a run. A run always stops after 60 minutes.</p>
-            <button class="btn" id="arStart" type="button">Run now</button>
-            <button class="btn" id="arFilms" type="button">Run films now</button>
+            <button class="btn" id="arStart" type="button" title="Works the series of the list from the top">Run series list</button>
+            <button class="btn" id="arFilmList" type="button" title="Works the films of the list from the top">Run films list</button>
+            <button class="btn" id="arAll" type="button" title="Films and series of the list together (films first)">Run whole list</button>
             <button class="btn" id="arGaps" type="button" title="Finds missing episodes in series that are already Ready and translates them">Fill gaps now</button>
-            <button class="btn" id="arAll" type="button">Run whole list</button>
+            <button class="btn ghost" id="arFilms" type="button" title="Picks up to 5 random films (not from the list) and translates them">Random films</button>
             <button class="btn ghost" id="arStop" type="button" style="margin-left:8px">Stop</button>
             <div class="muted" id="arMsg" style="margin-top:8px"></div>
         </div>
@@ -285,6 +286,7 @@
             </div>
             <div id="aqFound" style="margin-bottom:12px"></div>
             <div class="row" style="gap:8px;margin:0 0 8px"><button class="btn" id="aqTabW" type="button">Working</button><button class="btn ghost" id="aqTabD" type="button">Done</button></div>
+            <div class="row" style="gap:8px;margin:0 0 8px"><button class="btn" id="aqKA" type="button">All</button><button class="btn ghost" id="aqKS" type="button">Series</button><button class="btn ghost" id="aqKF" type="button">Films</button></div>
             <div id="aqList"></div>
         </div>
         <div class="card">
