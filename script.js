@@ -3571,7 +3571,7 @@ async function translateSubtitleChunksImpl(
 
                 const authHeaders = { "Content-Type": "application/json" };
                 try { authHeaders["x-sinsubz-device"] = getDeviceId(); } catch (e) { /* ignore */ }
-                try { const uk = localStorage.getItem("sinsubz_gemini_key") || ""; if (/^AIza[0-9A-Za-z_\-]{30,60}$/.test(uk)) { authHeaders["x-user-gemini-key"] = uk; } } catch (e) { /* no own key */ }
+                try { const uk = localStorage.getItem("sinsubz_gemini_key") || ""; if (/^[A-Za-z0-9._\-]{20,200}$/.test(uk)) { authHeaders["x-user-gemini-key"] = uk; } } catch (e) { /* no own key */ }
                 try {
                     const tk = window.__sinsubzIdToken ? await window.__sinsubzIdToken() : "";
                     if (tk) { authHeaders.Authorization = "Bearer " + tk; }

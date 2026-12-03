@@ -1005,7 +1005,7 @@ ${JSON.stringify(inputItems)}
             // the site's own keys are out of quota (or down): carry on with the visitor's own key, if they saved one
             if (generated && generated.error && !isRunner && !forceMt && (generated.code === "QUOTA_EXHAUSTED" || generated.status === 503 || Number(generated.status) >= 500)) {
                 const ownKey = String(req.headers["x-user-gemini-key"] || "").trim();
-                if (/^AIza[0-9A-Za-z_\-]{30,60}$/.test(ownKey)) {
+                if (/^[A-Za-z0-9._\-]{20,200}$/.test(ownKey)) {
                     const og = await generateWithUserKey(buildPrompt(pending), ownKey);
                     if (!og.error || og.code === "OWN_KEY_REJECTED") { generated = og; }
                 }

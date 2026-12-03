@@ -2,7 +2,7 @@
    it is sent in a header with each translate request and the server only uses it when the site's own Gemini quota is used up. */
 (function () {
     "use strict";
-    var LS = "sinsubz_gemini_key", OK = /^AIza[0-9A-Za-z_\-]{30,60}$/;
+    var LS = "sinsubz_gemini_key", OK = /^[A-Za-z0-9._\-]{20,200}$/;
     function get() { try { var k = localStorage.getItem(LS) || ""; return OK.test(k) ? k : ""; } catch (e) { return ""; } }
     window.__sinsubzGeminiKey = get;
     var host = document.getElementById("pfBox");
@@ -15,7 +15,7 @@
         '<p style="margin:0 0 10px;opacity:.8;font-size:14px;line-height:1.5">When the site\'s free Gemini quota for the day is used up, translating can carry on with <b>your own free key</b> from Google AI Studio. ' +
         'The key stays <b>only in this browser</b> (never saved on our server) and is used only when the site\'s quota is out.</p>' +
         '<p style="margin:0 0 10px;font-size:13.5px"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:#a5b4fc">Get a free key (Google AI Studio)</a></p>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="gkIn" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key (starts with AIza…)" style="flex:1 1 240px;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit">' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="gkIn" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key" style="flex:1 1 240px;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit">' +
         '<button type="button" id="gkSave" class="pm-btn" style="padding:10px 16px;border-radius:12px;cursor:pointer">Save</button>' +
         '<button type="button" id="gkTest" style="padding:10px 16px;border-radius:12px;cursor:pointer;background:transparent;color:inherit;border:1px solid rgba(255,255,255,.25)">Test</button>' +
         '<button type="button" id="gkDel" style="padding:10px 16px;border-radius:12px;cursor:pointer;background:transparent;color:inherit;border:1px solid rgba(255,255,255,.25)">Remove</button></div>' +
@@ -26,10 +26,10 @@
     function status() { var k = get(); if (k) { say("A key is saved in this browser (…" + k.slice(-4) + ")."); inp.placeholder = "Saved: …" + k.slice(-4) + ". Paste a new key to replace it"; } else { msg.textContent = ""; } }
     box.querySelector("#gkSave").addEventListener("click", function () {
         var k = inp.value.trim();
-        if (!OK.test(k)) { say("That does not look like a Gemini key (it starts with AIza and has about 39 characters).", true); return; }
+        if (!OK.test(k)) { say("That does not look like a key (letters, numbers, dots and dashes only, no spaces). Copy the whole key from Google AI Studio.", true); return; }
         try { localStorage.setItem(LS, k); inp.value = ""; status(); } catch (e) { say("This browser would not save it.", true); }
     });
-    box.querySelector("#gkDel").addEventListener("click", function () { try { localStorage.removeItem(LS); } catch (e) { /* ignore */ } inp.value = ""; inp.placeholder = "Paste your key (starts with AIza…)"; say("Removed from this browser."); });
+    box.querySelector("#gkDel").addEventListener("click", function () { try { localStorage.removeItem(LS); } catch (e) { /* ignore */ } inp.value = ""; inp.placeholder = "Paste your key"; say("Removed from this browser."); });
     box.querySelector("#gkTest").addEventListener("click", function () {
         var k = inp.value.trim() || get();
         if (!OK.test(k)) { say("Paste or save a key first.", true); return; }
