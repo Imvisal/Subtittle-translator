@@ -254,11 +254,23 @@ module.exports = async function autoq(req, res) {
             // older: released more than 2 years ago, TMDB rating 5+, popular enough to have a subtitle
             const older = await grab([1 + Math.floor(Math.random() * 20), 1 + Math.floor(Math.random() * 20)].map(p => "/discover/movie?sort_by=popularity.desc&with_original_language=en&without_genres=99,10770&vote_average.gte=5&vote_count.gte=300&primary_release_date.lte=" + dayStr(730) + "&page=" + p));
             const items = [];
+            const subdlKey = process.env.SUBDL_API_KEY || "";
             const fill = async (pool, group, max) => {
                 let n = 0;
                 for (let i = 0; i < pool.length && n < max; i += 8) {
-                    const batch = await Promise.all(pool.slice(i, i + 8).map(p => movieDetail(p.id, "random", p.base).catch(() => null)));
-                    batch.forEach(d => { if (d && n < max && !known.has(d.imdb) && !items.some(x => x.imdb === d.imdb)) { items.push(Object.assign(d, { group })); n++; } });
+                    // both groups (new and old) must have a subtitle on SubDL (English or another language the site can translate);
+                    // only a clear "none" drops a film, if SubDL does not answer the film is kept
+                    const batch = await Promise.all(pool.slice(i, i + 8).map(async p => {
+                        const d = await movieDetail(p.id, "random", p.base).catch(() => null);
+                        if (!d || known.has(d.imdb)) { return null; }
+                        if (subdlKey) {
+                            const r = await subdlPage(subdlKey, d.imdb, "movie", 0, 1).catch(() => ({ error: true, subs: [] }));
+                            if (!r.error && !r.subs.length) { return null; }
+                            d.subdl = r.error ? null : true;
+                        }
+                        return d;
+                    }));
+                    batch.forEach(d => { if (d && n < max && !items.some(x => x.imdb === d.imdb)) { items.push(Object.assign(d, { group })); n++; } });
                 }
             };
             await fill(recent, "new", 20);

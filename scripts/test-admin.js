@@ -148,6 +148,18 @@ function call(method, url, { headers = {}, body } = {}) {
         ok(dv.code === 200 && dv.body.total === 3 && dv.body.avail === 2, "autoq avail: a Discover title (not in the list) is described in the URL, future season ignored");
         const dm = await aq("GET", "avail&imdb=tt8888888&kind=movie");
         ok(dm.code === 200 && dm.body.total === 1 && dm.body.avail === 1, "autoq avail: a Discover film");
+        // film candidates for the daily run: new and old films both need a subtitle on SubDL
+        process.env.TMDB_API_KEY = "t";
+        global.fetch = async (u, o) => {
+            const url = String(u);
+            if (url.includes("api.themoviedb.org") && /\/discover\/movie/.test(url)) { return { ok: true, status: 200, json: async () => ({ results: /vote_average/.test(url) ? [{ id: 201, title: "Old Has Sub" }, { id: 202, title: "Old No Sub" }] : [{ id: 101, title: "Has Sub" }, { id: 102, title: "No Sub" }] }) }; }
+            if (url.includes("api.themoviedb.org") && /\/movie\/(\d+)/.test(url)) { const id = Number(/\/movie\/(\d+)/.exec(url)[1]); return { ok: true, status: 200, json: async () => ({ title: "Film " + id, imdb_id: "tt555" + String(id).padStart(4, "0"), release_date: "2026-01-01" }) }; }
+            if (url.includes("api.subdl.com")) { const has = /imdb_id=tt555(0101|0201)\b/.test(url); return { ok: true, status: 200, json: async () => ({ status: true, subtitles: has ? [{ release_name: "x" }] : [] }) }; }
+            return prevF(u, o);
+        };
+        const cd = await aq("GET", "candidates&kind=movie");
+        ok(cd.code === 200 && cd.body.items.length > 0 && cd.body.items.every(x => x.imdb === "tt5550101" || x.imdb === "tt5550201"), "autoq candidates: films without a SubDL subtitle are dropped (new and old)");
+        ok(cd.body.items.some(x => x.group === "new") && cd.body.items.some(x => x.group === "old"), "autoq candidates: both the new and the old group are checked");
         global.fetch = prevF;
         await call("POST", "/api/stats?ready=del", { headers: AKH, body: { imdb: "tt1111111" } });     // leave the Ready store as it was
     }
