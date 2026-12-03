@@ -163,6 +163,64 @@ async function randomCandidates() {
     return out.slice(0, 20);
 }
 
+// SubDL: which episodes (or the film) have a subtitle in English or one of the other languages the site can translate
+const AV_LANGS = "EN,BR_PT,PT,ES,FR,DE,IT,NL,TR,ID,AR,PL,RU";
+async function subdlPage(key, imdb, kind, season, page) {
+    const u = new URL("https://api.subdl.com/api/v1/subtitles");
+    u.searchParams.set("api_key", key); u.searchParams.set("imdb_id", imdb); u.searchParams.set("languages", AV_LANGS);
+    u.searchParams.set("subs_per_page", "30"); u.searchParams.set("unpack", "1"); u.searchParams.set("client", "custom_integration");
+    u.searchParams.set("type", kind === "movie" ? "movie" : "tv");
+    if (season) { u.searchParams.set("season_number", String(season)); }
+    if (page > 1) { u.searchParams.set("page", String(page)); }
+    const r = await fetch(u.toString(), { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(9000) });
+    const d = await r.json().catch(() => null);
+    if (!d || d.status === false) { return { subs: [], error: true }; }
+    return { subs: Array.isArray(d.subtitles) ? d.subtitles : [] };
+}
+function epOf(file, sub) {
+    let fe = Number(file && file.episode) || 0;
+    if (!fe) {
+        const nm = String((file && file.name) || "") + " " + String((file && file.release_name) || (sub && sub.release_name) || "");
+        const m = nm.match(/s\d{1,2}[\s._-]*e(\d{1,3})/i) || nm.match(/\b\d{1,2}x(\d{2,3})\b/i) || nm.match(/(?:^|[^a-z0-9])e(?:p(?:isode)?)?[\s._-]?(\d{1,3})(?![a-z0-9])/i);
+        if (m) { fe = Number(m[1]) || 0; }
+    }
+    return fe;
+}
+async function subdlAvail(item) {
+    const key = process.env.SUBDL_API_KEY;
+    if (!key) { return { error: "SUBDL_API_KEY is missing" }; }
+    try {
+        if (item.type === "movie") {
+            const r = await subdlPage(key, item.imdb, "movie", 0, 1);
+            if (r.error) { return { error: "SubDL did not answer" }; }
+            return { total: 1, avail: r.subs.length ? 1 : 0, seasons: [] };
+        }
+        const t = today();
+        const seasons = (item.seasons || []).filter(se => !(se.air && se.air > t) && Number(se.n) > 0);
+        const res = [];
+        let partial = false, failed = 0;
+        const doSeason = async (se) => {
+            const have = new Set();
+            for (let page = 1; page <= 4; page++) {
+                const r = await subdlPage(key, item.imdb, "tv", se.s, page);
+                if (r.error) { failed++; break; }
+                r.subs.forEach(sb => {
+                    const files = Array.isArray(sb.unpack_files) && sb.unpack_files.length ? sb.unpack_files : [{ episode: sb.episode }];
+                    files.forEach(f => { const e = epOf(f, sb); if (e >= 1 && e <= se.n) { have.add(e); } });
+                });
+                if (r.subs.length < 30) { break; }
+                if (page === 4) { partial = true; }
+            }
+            res.push({ s: se.s, n: se.n, have: have.size });
+        };
+        const queue = seasons.slice();
+        await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) { await doSeason(queue.shift()); } }));
+        if (failed && failed === seasons.length) { return { error: "SubDL did not answer" }; }
+        res.sort((a, b) => a.s - b.s);
+        return { total: seasons.reduce((n, se) => n + Number(se.n), 0), avail: res.reduce((n, x) => n + x.have, 0), seasons: res, partial };
+    } catch (e) { return { error: "SubDL check failed" }; }
+}
+
 module.exports = async function autoq(req, res) {
     res.setHeader("Cache-Control", "no-store");
     const act = String(q(req).autoq || "");
@@ -223,6 +281,24 @@ module.exports = async function autoq(req, res) {
                 batch.forEach(d => { if (d && !known.has(d.imdb) && !items.some(x => x.imdb === d.imdb)) { items.push(d); } });
             }
             return res.status(200).json({ items });
+        }
+
+        // how much of one title SubDL really has (any language we can translate), checked live and kept for 12 hours
+        if (act === "avail" && req.method === "GET") {
+            const imdb = String(q(req).imdb || "").replace(/[^a-z0-9]/gi, "").slice(0, 20);
+            if (!imdb) { return res.status(400).json({ error: "imdb is missing" }); }
+            const ck = "aq:av:" + imdb;
+            if (!q(req).refresh) {
+                const [c] = await redis([["GET", ck]]);
+                const cv = parse(c);
+                if (cv && Date.now() - cv.t < 12 * 3600e3) { return res.status(200).json(cv); }
+            }
+            const { list } = await readList();
+            const item = list.find(x => x.imdb === imdb);
+            if (!item) { return res.status(404).json({ error: "Not in the list" }); }
+            const out = Object.assign({ t: Date.now() }, await subdlAvail(item));
+            if (!out.error) { await redis([["SET", ck, JSON.stringify(out), "EX", 12 * 3600]]); }
+            return res.status(out.error ? 502 : 200).json(out);
         }
 
         if (act === "subdl" && req.method === "GET") { return res.status(200).json(await require("./_subdl.js").usage()); }

@@ -892,6 +892,36 @@
         // on the window (not the handle): moving the row in the page would drop a capture held by the handle
         window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
     }
+    // fills the SubDL badges one title at a time (the server keeps each answer for 12 hours)
+    var aqSeq = 0;
+    function aqCheckAvail(queue) {
+        var my = ++aqSeq, i = 0;
+        function paint(x, d) {
+            var pb = x.pb;
+            var st = function (bg, bd, col) { pb.style.background = bg; pb.style.borderColor = bd; pb.style.color = col; };
+            if (!d || d.error) { pb.textContent = "?"; pb.title = (d && d.error) || "SubDL did not answer"; st("rgba(255,255,255,.06)", "rgba(255,255,255,.2)", "#aaa"); return; }
+            if (x.film) {
+                pb.textContent = d.avail ? "\u2713" : "\u2717";
+                pb.title = d.avail ? "SubDL has a subtitle for this film" : "SubDL has no subtitle for this film yet";
+                if (d.avail) { st("rgba(54,224,140,.16)", "rgba(54,224,140,.55)", "#5df0a8"); } else { st("rgba(255,110,110,.14)", "rgba(255,110,110,.5)", "#ff9a9a"); }
+                return;
+            }
+            pb.textContent = d.avail + "/" + d.total;
+            pb.title = "SubDL has a subtitle for " + d.avail + " of " + d.total + " episodes" + (d.partial ? " (at least; a very long list was cut)" : "") + ". " + (d.seasons || []).map(function (s) { return "S" + s.s + ": " + s.have + "/" + s.n; }).join(", ");
+            if (d.total && d.avail >= d.total) { st("rgba(54,224,140,.16)", "rgba(54,224,140,.55)", "#5df0a8"); }
+            else if (!d.avail) { st("rgba(255,110,110,.14)", "rgba(255,110,110,.5)", "#ff9a9a"); }
+            else { st("rgba(245,183,49,.15)", "rgba(245,183,49,.5)", "#ffd266"); }
+        }
+        function next() {
+            if (my !== aqSeq || i >= queue.length) { return; }
+            var x = queue[i++];
+            fetch("/api/stats?autoq=avail&imdb=" + encodeURIComponent(x.it.imdb), { headers: { "x-admin-key": KEY }, cache: "no-store" })
+                .then(function (r) { return r.json().catch(function () { return null; }); })
+                .then(function (d) { paint(x, d); }).catch(function () { paint(x, null); })
+                .then(next);
+        }
+        next();
+    }
     function loadQueue() {
         if (!KEY) { return; }
         loadSubdl();
@@ -934,7 +964,7 @@
                 host.appendChild(ra);
             }
             if (!shown.length) { host.appendChild(el("div", "muted", aqTab === "d" ? "Nothing finished yet." : "Nothing waiting. The next runner start fills it.")); }
-            var AQ_SHOW = 5, aqMore = [];
+            var AQ_SHOW = 5, aqMore = [], aqAvailQ = [];
             shown.forEach(function (it, i) {
                 var row = el("div", "row", "");
                 row.style.cssText = "justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap";
@@ -950,17 +980,18 @@
                 var state = aqTab === "d" ? "done" : (it === firstPending ? "NOW" : (it.todo && it.todo.length ? "waiting" : "no subtitle yet"));
                 var film = it.type === "movie";
                 var txt = el("div", "", "");
-                // progress badge in front of the title: a tick for a finished film, done / total for a series
-                var full = film ? !!it.done : (it.total > 0 && it.done >= it.total);
-                var pb = el("span", "", film ? (it.done ? "\u2713" : "\u2013") : it.done + "/" + it.total);
-                pb.title = film ? (it.done ? "Translated" : "Not translated yet") : it.done + " of " + it.total + " episodes translated";
-                pb.style.cssText = "display:inline-block;min-width:44px;text-align:center;margin-right:8px;padding:2px 9px;border-radius:999px;font-weight:800;font-size:12.5px;vertical-align:1px;border:1px solid " + (full ? "rgba(54,224,140,.55);background:rgba(54,224,140,.16);color:#5df0a8" : "rgba(143,134,255,.5);background:rgba(143,134,255,.14);color:#b9b4ff");
+                // badge in front of the title = what SubDL has (checked live, any language we can translate): a tick for a film,
+                // episodes with a subtitle / episodes aired for a series. The translated count is in the line below.
+                var pb = el("span", "", "\u2026");
+                pb.title = "Checking SubDL...";
+                pb.style.cssText = "display:inline-block;min-width:44px;text-align:center;margin-right:8px;padding:2px 9px;border-radius:999px;font-weight:800;font-size:12.5px;vertical-align:1px;border:1px solid rgba(143,134,255,.5);background:rgba(143,134,255,.14);color:#b9b4ff";
+                aqAvailQ.push({ it: it, pb: pb, film: film });
                 txt.appendChild(pb);
                 txt.appendChild(el("b", "", (i + 1) + ". " + it.title + (it.year ? " (" + it.year + ")" : "") + " "));
                 txt.appendChild(el("span", "tag", film ? "Film" : "Series"));
                 txt.appendChild(document.createTextNode(" "));
                 txt.appendChild(el("span", "tag", state));
-                txt.appendChild(el("div", "muted", (film ? (it.done ? "translated" : "not translated yet") : it.done + " of " + it.total + " episodes translated") + (it.skipped ? " · " + it.skipped + " with no subtitle on SubDL in any language" : "") + " · from " + (it.src || "?")));
+                txt.appendChild(el("div", "muted", (film ? (it.done ? "translated" : "not translated yet") : it.done + " of " + it.total + " episodes translated by us") + (it.skipped ? " · " + it.skipped + " tried, no subtitle found" : "") + " · from " + (it.src || "?")));
                 txt.style.flex = "1 1 160px";
                 row.appendChild(txt);
                 if (aqTab === "w") {
@@ -990,6 +1021,7 @@
                 row.appendChild(b);
                 host.appendChild(row);
             });
+            aqCheckAvail(aqAvailQ);
             if (aqMore.length) {
                 var amb = el("button", "ghost", "See more (" + aqMore.length + ")");
                 amb.type = "button"; amb.style.marginTop = "10px";

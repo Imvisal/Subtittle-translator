@@ -129,6 +129,22 @@ function call(method, url, { headers = {}, body } = {}) {
         ok((await aq("GET", "get")).body.list.length === 1, "autoq: drop works");
         await aq("POST", "meta", { lastRefill: true });
         ok(((await aq("GET", "get")).body.meta || {}).lastRefill > 0, "autoq: remembers the last refill");
+        // what SubDL has: Alpha has 3 aired episodes; SubDL (mock) holds E01 + E03 as files and nothing else
+        const prevF = global.fetch; let subdlCalls = 0; process.env.SUBDL_API_KEY = "k";
+        global.fetch = async (u, o) => {
+            if (String(u).includes("api.subdl.com")) {
+                subdlCalls++;
+                return { ok: true, status: 200, json: async () => ({ status: true, subtitles: [{ release_name: "Alpha.S01", full_season: true, unpack_files: [{ name: "Alpha.S01E01.srt" }, { name: "Alpha.S01E03.srt", episode: 3 }] }] }) };
+            }
+            return prevF(u, o);
+        };
+        const av = await aq("GET", "avail&imdb=tt1111111");
+        ok(av.code === 200 && av.body.total === 3 && av.body.avail === 2 && av.body.seasons[0].have === 2, "autoq avail: counts the episodes SubDL has files for");
+        const n1 = subdlCalls;
+        await aq("GET", "avail&imdb=tt1111111");
+        ok(subdlCalls === n1, "autoq avail: second ask is served from the cache");
+        ok((await aq("GET", "avail&imdb=tt9999999")).code === 404, "autoq avail: not in the list");
+        global.fetch = prevF;
         await call("POST", "/api/stats?ready=del", { headers: AKH, body: { imdb: "tt1111111" } });     // leave the Ready store as it was
     }
     // live log: needs the admin key, newest first
