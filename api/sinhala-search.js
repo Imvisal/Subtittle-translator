@@ -37,6 +37,18 @@ module.exports = async function handler(req, res) {
             {
                 name: "Cineru",
                 host: "cineru.lk"
+            },
+            {
+                name: "Zoom.lk",
+                host: "zoom.lk"
+            },
+            {
+                name: "PirateLK",
+                host: "piratelk.com"
+            },
+            {
+                name: "Subz.lk",
+                host: "subz.lk"
             }
         ];
 
@@ -169,13 +181,14 @@ module.exports = async function handler(req, res) {
         ====================================================
         */
 
-        for (const source of sources) {
+        // all sites are asked at the same time, so six sites take no longer than one
+        const hits = await Promise.all(
+            sources
+                .filter(source => !found.some(x => x.source === source.name))
+                .map(source => siteSearch(source, title, cleanYear).then(hit => ({ source, hit })).catch(() => ({ source, hit: null })))
+        );
 
-            if (found.some(x => x.source === source.name)) {
-                continue;
-            }
-
-            const hit = await siteSearch(source, title, cleanYear);
+        for (const { source, hit } of hits) {
 
             if (hit) {
                 found.push({
