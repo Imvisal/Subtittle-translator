@@ -200,7 +200,7 @@
         });
         // absolute URLs: the library resolves a relative one against file:/// inside its own bundle
         var abs = location.origin + BASE;
-        var cfg = { coreURL: abs + "/ffmpeg-core.js", wasmURL: abs + "/ffmpeg-core.wasm" };
+        var cfg = { coreURL: abs + "/ffmpeg-core.js?v=2", wasmURL: abs + "/ffmpeg-core.wasm" };
         if (man.worker) { cfg.classWorkerURL = abs + "/" + man.worker; }
         await f.load(cfg);
         ff = f;
