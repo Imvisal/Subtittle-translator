@@ -198,8 +198,10 @@
             var p = Math.max(0, Math.min(99, Math.round((e.progress || 0) * 100)));
             $("mgBar").style.width = p + "%"; msg("Merging... " + p + "%");
         });
-        var cfg = { coreURL: BASE + "/ffmpeg-core.js", wasmURL: BASE + "/ffmpeg-core.wasm" };
-        if (man.worker) { cfg.classWorkerURL = BASE + "/" + man.worker; }
+        // absolute URLs: the library resolves a relative one against file:/// inside its own bundle
+        var abs = location.origin + BASE;
+        var cfg = { coreURL: abs + "/ffmpeg-core.js", wasmURL: abs + "/ffmpeg-core.wasm" };
+        if (man.worker) { cfg.classWorkerURL = abs + "/" + man.worker; }
         await f.load(cfg);
         ff = f;
         return f;
