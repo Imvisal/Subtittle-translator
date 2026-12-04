@@ -1,6 +1,6 @@
 name: Self-host ffmpeg (browser merge)
 
-# Run it ONCE from the Actions tab ("Run workflow"). It downloads the browser ffmpeg (ffmpeg.wasm 0.12, single thread)
+# Run it ONCE from the Actions tab ("Run workflow"). It downloads the browser ffmpeg (ffmpeg.wasm 0.12, single thread; the ffmpeg library UMD build with the ESM core, because its worker is a module worker)
 # from the npm packages, puts the files in /vendor/ffmpeg and commits them to main, so merge.html can load the
 # engine from the site itself. (The Vercel build also tries this, but committed files always work.)
 on:
@@ -26,7 +26,7 @@ jobs:
           FFROOT=/tmp/ff node -e '
             const fs=require("fs"),path=require("path");
             const base=process.env.FFROOT+"/node_modules/@ffmpeg";
-            const ff=base+"/ffmpeg/dist/umd", core=base+"/core/dist/umd", out="vendor/ffmpeg";
+            const ff=base+"/ffmpeg/dist/umd", core=base+"/core/dist/esm", out="vendor/ffmpeg";
             fs.mkdirSync(out,{recursive:true});
             let worker="";
             for(const f of fs.readdirSync(ff)){ if(!/\.js$/.test(f)) continue; fs.copyFileSync(path.join(ff,f),path.join(out,f)); if(/^\d+\.ffmpeg\.js$/.test(f)) worker=f; }
