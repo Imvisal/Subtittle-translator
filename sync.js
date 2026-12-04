@@ -690,8 +690,9 @@ and the existing /api/search, /api/subtitles and
         if (!state.candidates.length) {
             const p = document.createElement("p");
             p.className = "sync-empty";
-            p.textContent = "No English subtitles found for this title.";
+            p.textContent = "No English subtitle was found for this title on our sources. You can use your own English .srt of this release as the timing reference.";
             listBox.appendChild(p);
+            addOwnPicker();
             return;
         }
 
@@ -731,6 +732,13 @@ and the existing /api/search, /api/subtitles and
                 meta.appendChild(s);
             }
 
+            const SRC = { subsource: "SubSource", opensubtitles: "OpenSubtitles", jimaku: "Jimaku" };
+            if (SRC[String(cand.source || "").toLowerCase()]) {
+                const s = document.createElement("span");
+                s.textContent = SRC[String(cand.source).toLowerCase()];
+                meta.appendChild(s);
+            }
+
             if (cand.hearingImpaired) {
                 const s = document.createElement("span");
                 s.textContent = "HI";
@@ -755,6 +763,54 @@ and the existing /api/search, /api/subtitles and
 
         });
 
+        addOwnPicker();
+
+    }
+
+    // the visitor's own English subtitle as the timing reference (when none of ours matches the release)
+    function addOwnPicker() {
+
+        const wrap = document.createElement("div");
+        wrap.className = "sync-own";
+        wrap.style.marginTop = "12px";
+
+        const lab = document.createElement("label");
+        lab.className = "sync-pick";
+        lab.style.cursor = "pointer";
+        lab.textContent = "Or use my own English .srt";
+
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.accept = ".srt";
+        inp.hidden = true;
+        lab.appendChild(inp);
+
+        const info = document.createElement("div");
+        info.className = "sync-info";
+        info.setAttribute("aria-live", "polite");
+
+        inp.addEventListener("change", function () {
+            const f = inp.files && inp.files[0];
+            if (!f) { return; }
+            if (!/\.srt$/i.test(f.name)) { info.textContent = "Please choose an .srt file."; info.className = "sync-info bad"; return; }
+            const rd = new FileReader();
+            rd.onload = function () {
+                const text = String(rd.result || "");
+                const n = toSubs(parseSRT(text)).length;
+                if (n < 20) { info.textContent = "That file has too few subtitle lines to use as a reference."; info.className = "sync-info bad"; return; }
+                state.selected = { ownText: text, release: f.name, fileName: f.name };
+                listBox.querySelectorAll(".sync-cand").forEach(function (el) { el.classList.remove("is-selected"); el.querySelector("input").checked = false; });
+                resetResult();
+                info.textContent = f.name + " (" + n + " lines) will be used as the timing reference.";
+                info.className = "sync-info";
+                refresh();
+            };
+            rd.readAsText(f);
+        });
+
+        wrap.appendChild(lab);
+        wrap.appendChild(info);
+        listBox.appendChild(wrap);
     }
 
 
@@ -1380,23 +1436,32 @@ and the existing /api/search, /api/subtitles and
 
         try {
 
-            let url = state.selected.downloadUrl;
+            let text;
 
-            if (url && url.charAt(0) === "/") {
-                url = "https://dl.subdl.com" + url;
+            if (state.selected.ownText) {
+
+                text = state.selected.ownText;          // the visitor's own English subtitle: nothing to download
+
+            } else {
+
+                let url = state.selected.downloadUrl;
+
+                if (url && url.charAt(0) === "/") {
+                    url = "https://dl.subdl.com" + url;
+                }
+
+                if (!url) { throw new Error("This subtitle has no download link."); }
+
+                const data = await apiJson("/api/subtitle-download?url=" + encodeURIComponent(url));
+
+                if (!data.data) { throw new Error("The English subtitle was empty."); }
+
+                const bin = atob(data.data);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
+
+                text = new TextDecoder("utf-8").decode(bytes);
             }
-
-            if (!url) { throw new Error("This subtitle has no download link."); }
-
-            const data = await apiJson("/api/subtitle-download?url=" + encodeURIComponent(url));
-
-            if (!data.data) { throw new Error("The English subtitle was empty."); }
-
-            const bin = atob(data.data);
-            const bytes = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
-
-            const text = new TextDecoder("utf-8").decode(bytes);
             const E = toSubs(parseSRT(text));
 
             if (E.length < 20) {
