@@ -3565,6 +3565,11 @@ async function translateSubtitleChunksImpl(
 
         let lastError = null;
 
+        // lines with no letters at all (music notes, "...", a lone dash or number) need no AI: they stay exactly as they are
+        // (validateTranslatedChunk falls back to the original text for any line the server did not send back)
+        const sendChunk = chunk.filter(function (c) { return /\p{L}/u.test(String((c && c.text) || "").replace(/<[^>]+>/g, " ")); });
+        if (!sendChunk.length) { return validateTranslatedChunk(chunk, []); }
+
         for (let attempt = 1; attempt <= 3; attempt++) {
 
             try {
@@ -3583,7 +3588,7 @@ async function translateSubtitleChunksImpl(
                         method: "POST",
                         headers: authHeaders,
                         body: JSON.stringify({
-                            subtitles: chunk,
+                            subtitles: sendChunk,
                             language: "si",
                             style: selectedTranslationStyle,
                             title: (meta && meta.title) || "",
