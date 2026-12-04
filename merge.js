@@ -17,19 +17,153 @@
         if (!f) { $("mgVideoName").textContent = "No video chosen"; refresh(); return; }
         $("mgVideoName").textContent = f.name + " (" + (f.size / 1048576).toFixed(0) + " MB)";
         if (f.size > MAX) { msg("This video is too big to merge in the browser (limit about 1.8 GB). Use the Windows app instead.", true); refresh(); return; }
-        msg(""); video = f; refresh();
+        msg(""); video = f; refresh(); autoDetect(f);
+    });
+
+    // ---------- subtitle: a Ready one from the site (found from the video file name, or searched), or the visitor's own .srt ----------
+    var ready = null, picked = null;         // picked = { item, s, e } for a Ready subtitle
+
+    function norm(t) { return String(t || "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\b(the|a|an)\b/g, " ").replace(/\s+/g, " ").trim(); }
+
+    // title / year / season / episode from a release file name: "The.Movie.2024.1080p.WEB-DL.mkv", "Show.Name.S02E05.720p.mkv"
+    function parseName(file) {
+        var n = String(file || "").replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[._]+/g, " ");
+        var se = /\bS(\d{1,2})\s*E(\d{1,3})\b/i.exec(n) || /\b(\d{1,2})x(\d{2,3})\b/i.exec(n);
+        var yr = null, m, re = /\b(19\d\d|20\d\d)\b/g;
+        while ((m = re.exec(n))) { yr = m; }
+        var cut = n.length;
+        if (se) { cut = Math.min(cut, se.index); }
+        if (yr && yr.index > 0) { cut = Math.min(cut, yr.index); }
+        var tag = /\b(2160p|1080p|720p|480p|4k|uhd|bluray|blu ray|brrip|bdrip|web dl|webrip|web|hdrip|hdtv|dvdrip|x264|x265|h 264|h 265|hevc|remux|amzn|nf|dsnp|hmax)\b/i.exec(n);
+        if (tag && tag.index > 0) { cut = Math.min(cut, tag.index); }
+        return { title: n.slice(0, cut).replace(/[-(\[]\s*$/, "").trim(), year: yr ? Number(yr[1]) : 0, s: se ? Number(se[1]) : 0, e: se ? Number(se[2]) : 0 };
+    }
+
+    function loadReady() {
+        if (ready) { return Promise.resolve(ready); }
+        return fetch("/api/stats?ready=list").then(function (r) { if (!r.ok) { throw new Error("x"); } return r.json(); }).then(function (d) { ready = (d && d.items) || []; return ready; });
+    }
+
+    function rank(items, q) {
+        var nq = norm(q.title);
+        if (!nq) { return []; }
+        var out = [];
+        items.forEach(function (it) {
+            var nt = norm(it.t), sc = 0;
+            if (nt === nq) { sc = 100; } else if (nt.indexOf(nq) === 0 || nq.indexOf(nt) === 0) { sc = 70; } else if (nt.indexOf(nq) >= 0 || nq.indexOf(nt) >= 0) { sc = 50; } else {
+                var a = nq.split(" "), b = nt.split(" "), hit = a.filter(function (w) { return w.length > 2 && b.indexOf(w) >= 0; }).length;
+                if (a.length && hit / Math.max(a.length, b.length) >= 0.6) { sc = 40; }
+            }
+            if (!sc) { return; }
+            if (q.year && it.y && Math.abs(Number(it.y) - q.year) <= 1) { sc += 10; } else if (q.year && it.y) { sc -= 15; }
+            out.push({ it: it, sc: sc });
+        });
+        return out.sort(function (x, y) { return y.sc - x.sc; }).map(function (x) { return x.it; });
+    }
+
+    function subMsg(t, bad) { var m = $("mgSubMsg"); m.textContent = t || ""; m.className = "mg-msg" + (bad ? " bad" : ""); }
+
+    function useReady(item, s, e) {
+        picked = { item: item, s: s, e: e }; srtText = ""; $("mgDone").hidden = true;
+        var isTv = item.type === "tv";
+        // episode pickers for a series
+        var box = $("mgEp");
+        if (isTv) {
+            var seasons = {}; (item.eps || []).forEach(function (x) { (seasons[x.s] = seasons[x.s] || []).push(x.e); });
+            var sk = Object.keys(seasons).map(Number).sort(function (a, b) { return a - b; });
+            if (!sk.length) { subMsg("No episode of this series is ready yet.", true); box.hidden = true; refresh(); return; }
+            if (!seasons[s]) { s = sk[0]; }
+            if (seasons[s].indexOf(e) < 0) { e = seasons[s].slice().sort(function (a, b) { return a - b; })[0]; }
+            picked.s = s; picked.e = e;
+            var ss = $("mgS"), ee = $("mgE");
+            ss.innerHTML = sk.map(function (x) { return '<option value="' + x + '"' + (x === s ? " selected" : "") + ">" + x + "</option>"; }).join("");
+            ee.innerHTML = seasons[s].slice().sort(function (a, b) { return a - b; }).map(function (x) { return '<option value="' + x + '"' + (x === e ? " selected" : "") + ">" + x + "</option>"; }).join("");
+            ss.onchange = function () { useReady(item, Number(ss.value), 0); };
+            ee.onchange = function () { useReady(item, Number(ss.value), Number(ee.value)); };
+            box.hidden = false;
+        } else { box.hidden = true; picked.s = 0; picked.e = 0; }
+        $("mgSubName").textContent = item.t + (item.y ? " (" + item.y + ")" : "") + (isTv ? " S" + String(picked.s).padStart(2, "0") + "E" + String(picked.e).padStart(2, "0") : "") + " - Ready Sinhala subtitle";
+        subMsg("Getting the subtitle...");
+        fetchReady(item, picked.s, picked.e);
+    }
+
+    var fetchTok = 0;
+    function fetchReady(item, s, e) {
+        var tk0 = ++fetchTok;
+        Promise.resolve(window.__sinsubzIdToken ? window.__sinsubzIdToken() : "").catch(function () { return ""; }).then(function (tk) {
+            if (tk) { return tk; }
+            return Promise.resolve(window.__sinsubzSignIn ? window.__sinsubzSignIn() : null).catch(function () { /* closed */ }).then(function () { return window.__sinsubzIdToken ? window.__sinsubzIdToken() : ""; });
+        }).then(function (tk) {
+            if (!tk) { throw new Error("login"); }
+            return fetch("/api/stats?ready=get&id=" + encodeURIComponent(item.id) + "&s=" + s + "&e=" + e, { headers: { Authorization: "Bearer " + tk } });
+        }).then(function (r) {
+            if (r.status === 401) { throw new Error("login"); }
+            if (r.status === 404) { throw new Error("none"); }
+            if (!r.ok) { throw new Error("x"); }
+            return r.text();
+        }).then(function (t) {
+            if (tk0 !== fetchTok) { return; }
+            t = String(t || "").replace(/^﻿/, "");
+            var n = (t.match(/\d+:\d{2}:\d{2}[,.]\d{1,3}\s*-->/g) || []).length;
+            if (n < 1) { throw new Error("empty"); }
+            srtText = t; subMsg(n + " lines ready."); refresh();
+        }).catch(function (er) {
+            if (tk0 !== fetchTok) { return; }
+            var c = String(er && er.message || er);
+            subMsg(c === "login" ? "Sign in with Google to use the Ready subtitles (the same as for downloads)." : c === "none" ? "That subtitle is not available any more." : c === "empty" ? "That subtitle file is empty." : "Could not get the subtitle. Check your connection and try again.", true);
+            refresh();
+        });
+    }
+
+    function showHits(items, q) {
+        var box = $("mgHits"); box.innerHTML = "";
+        items.slice(0, 8).forEach(function (it) {
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "mg-hit";
+            b.textContent = it.t + (it.y ? " (" + it.y + ")" : "") + (it.type === "tv" ? " - TV series" : " - Film");
+            b.addEventListener("click", function () { useReady(it, q ? q.s : 0, q ? q.e : 0); box.innerHTML = ""; });
+            box.appendChild(b);
+        });
+    }
+
+    function autoDetect(file) {
+        $("mgHits").innerHTML = ""; $("mgEp").hidden = true; picked = null; srtText = ""; subMsg("");
+        var q = parseName(file.name);
+        if (!q.title) { subMsg("Could not read a title from the file name. Search for it below, or choose your own .srt.", true); return; }
+        subMsg('Looking for "' + q.title + '"' + (q.year ? " (" + q.year + ")" : "") + " in the Ready subtitles...");
+        loadReady().then(function (items) {
+            var hits = rank(items, q);
+            if (!hits.length) { subMsg('No Ready Sinhala subtitle for "' + q.title + '" yet. Search with another name below, or choose your own .srt. You can also request it on the site.', true); return; }
+            var top = hits[0], second = hits[1];
+            var sure = norm(top.t) === norm(q.title) && (!second || norm(second.t) !== norm(top.t) || (q.year && Math.abs(Number(top.y) - q.year) <= 1));
+            if (sure) { useReady(top, q.s, q.e); if (hits.length > 1) { showHits(hits, q); } }
+            else { subMsg("Is it one of these? Choose the right one."); showHits(hits, q); }
+        }).catch(function () { subMsg("Could not load the Ready list. Search again in a moment, or choose your own .srt.", true); });
+    }
+
+    var findT = 0;
+    $("mgFind").addEventListener("input", function () {
+        var v = this.value.trim(), tk = ++findT;
+        if (v.length < 2) { $("mgHits").innerHTML = ""; return; }
+        loadReady().then(function (items) {
+            if (tk !== findT) { return; }
+            var q = parseName(v); if (!q.title) { q.title = v; }
+            var hits = rank(items, { title: q.title, year: q.year, s: q.s, e: q.e });
+            if (!hits.length) { $("mgHits").innerHTML = ""; subMsg('Nothing found for "' + v + '". Check the spelling, or choose your own .srt.', true); return; }
+            subMsg(""); showHits(hits, q);
+        }).catch(function () { subMsg("Search failed. Check your connection and try again.", true); });
     });
 
     $("mgSub").addEventListener("change", function () {
         var f = this.files && this.files[0];
-        srtText = ""; $("mgDone").hidden = true;
+        srtText = ""; picked = null; fetchTok++; $("mgEp").hidden = true; $("mgHits").innerHTML = ""; $("mgDone").hidden = true;
         if (!f) { $("mgSubName").textContent = "No subtitle chosen"; refresh(); return; }
         var rd = new FileReader();
         rd.onload = function () {
             var t = String(rd.result || "").replace(/^﻿/, "");
             var n = (t.match(/\d+:\d{2}:\d{2}[,.]\d{1,3}\s*-->/g) || []).length;
-            if (n < 1) { $("mgSubName").textContent = f.name; msg("That file has no subtitle lines. Choose an .srt file.", true); refresh(); return; }
-            srtText = t; $("mgSubName").textContent = f.name + " (" + n + " lines)"; msg(""); refresh();
+            if (n < 1) { $("mgSubName").textContent = f.name; subMsg("That file has no subtitle lines. Choose an .srt file.", true); refresh(); return; }
+            srtText = t; $("mgSubName").textContent = f.name + " (" + n + " lines)"; subMsg(""); refresh();
         };
         rd.readAsText(f, "utf-8");
     });
@@ -45,8 +179,9 @@
     async function getFfmpeg() {
         if (ff) { return ff; }
         var man = null;
-        try { var r = await fetch(BASE + "/manifest.json", { cache: "no-store" }); if (r.ok) { man = await r.json(); } } catch (e) { /* below */ }
-        if (!man || !man.ok) { throw new Error("Merging is not available right now. Please try again later."); }
+        var why = "";
+        try { var r = await fetch(BASE + "/manifest.json", { cache: "no-store" }); if (r.ok) { man = await r.json(); } else { why = " (engine files: HTTP " + r.status + ")"; } } catch (e) { why = " (engine files: network)"; }
+        if (!man || !man.ok) { throw new Error("Merging is not available right now. Please try again later." + why); }
         msg("Loading the merge engine (about 30 MB, only the first time)...");
         await loadScript(BASE + "/ffmpeg.js");
         if (!window.FFmpegWASM || !window.FFmpegWASM.FFmpeg) { throw new Error("The merge engine did not start in this browser."); }

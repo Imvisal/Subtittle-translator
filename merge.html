@@ -22,6 +22,12 @@
         .mg-bar > i { display: block; height: 100%; width: 0; background: #6c5ce7; transition: width .2s; }
         .mg-msg { min-height: 1.4em; margin: 6px 0; }
         .mg-msg.bad { color: #ff7675; }
+        .mg-input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: inherit; font: inherit; margin: 8px 0; }
+        .mg-hits { display: grid; gap: 6px; margin-bottom: 6px; }
+        .mg-hit { text-align: left; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+        .mg-hit:hover { border-color: #6c5ce7; }
+        .mg-or { margin: 10px 0 6px; opacity: .7; }
+        #mgEp label { margin-right: 14px; } #mgEp select { margin-left: 6px; padding: 6px; border-radius: 8px; background: transparent; color: inherit; border: 1px solid rgba(255,255,255,.25); }
         .mg-log { max-height: 160px; overflow: auto; font-size: 12px; opacity: .7; white-space: pre-wrap; margin-top: 8px; }
     </style>
 </head>
@@ -47,6 +53,14 @@
         <div class="mg-card">
             <h3>2. Subtitle</h3>
             <div class="mg-name" id="mgSubName">No subtitle chosen</div>
+            <div class="mg-msg" id="mgSubMsg"></div>
+            <div id="mgEp" hidden>
+                <label>Season <select id="mgS"></select></label>
+                <label>Episode <select id="mgE"></select></label>
+            </div>
+            <input type="search" id="mgFind" class="mg-input" placeholder="Search the Ready Sinhala subtitles by title" autocomplete="off">
+            <div id="mgHits" class="mg-hits"></div>
+            <p class="mg-or">or use your own file:</p>
             <label class="mg-btn" for="mgSub">Choose .srt…</label>
             <input type="file" id="mgSub" accept=".srt" hidden>
         </div>
@@ -77,6 +91,7 @@
         <a href="contact.html">Contact</a>
     </footer>
 </main>
+<script src="/web-account.js" defer></script>
 <script src="merge.js"></script>
 </body>
 
