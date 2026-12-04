@@ -174,6 +174,18 @@ async function warmTitle(m, ms) {
 
 // A short spoiler-free Sinhala story intro (Gemini), written from the English TMDB overview. Never blocks the page for long.
 let sumErr = "";      // why the last Sinhala intro failed (shown in the admin panel)
+// Is a generated intro clean Sinhala? Only names may be in English letters (the title, and capitalised words from the overview);
+// no other scripts (Tamil, Chinese, Hindi...) and no stray English words.
+function introClean(t, title, overview) {
+    if (!/[\u0D80-\u0DFF]/.test(t)) { return false; }
+    if (/[\u0B80-\u0BFF\u0900-\u097F\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF\u0600-\u06FF]/.test(t)) { return false; }
+    const okw = new Set();
+    String(title || "").toLowerCase().split(/[^a-z0-9']+/).forEach(w => w && okw.add(w));
+    (String(overview || "").match(/\b[A-Z][a-zA-Z'\-]+/g) || []).forEach(w => okw.add(w.toLowerCase()));
+    ["tv", "dj", "fbi", "cia", "ufo", "dna", "ai", "usa", "uk", "nasa"].forEach(w => okw.add(w));
+    const words = t.match(/[A-Za-z][A-Za-z']*/g) || [];
+    return words.every(w => w.length < 2 || okw.has(w.toLowerCase()) || okw.has(w.toLowerCase().replace(/'s$/, "")));
+}
 async function sinhalaSummary(title, year, type, overview, bulk) {
     sumErr = "";
     if (!overview) { return ""; }
@@ -183,7 +195,7 @@ async function sinhalaSummary(title, year, type, overview, bulk) {
         "Source (English overview): " + overview + "\n\n" +
         "Rules: 2 or 3 sentences, 40-70 words. Natural, friendly spoken Sinhala (ඔයා, මේක, ඒක; not bookish). Tell ONLY the set-up / the first part of the story that the overview gives. " +
         "NO spoilers: no twists or reveals, no deaths, no betrayals, no who-is-really-who, no ending, nothing that happens after the opening situation. If the overview itself hints at a later event, leave that part out. " +
-        "Use ONLY facts that are in the overview, do not invent plot, do not add opinions or praise. Keep character and place names in English letters. " +
+        "Use ONLY facts that are in the overview, do not invent plot, do not add opinions or praise. Keep character and place names in English letters, but EVERY other word, including ordinary nouns, verbs and descriptions, must be written in Sinhala script: no English words and no other languages mixed in, and no made-up or odd Sinhala words (if you are not sure of a Sinhala word, use a simpler, common one). Read it through once for spelling before you answer. " +
         "Output only the Sinhala text, no quotes, no title, no markdown.";
     // page view: ONE key (GEMINI_SUMMARY_KEY, else the last Gemini key) so the translation keys stay free.
     // admin "make all" (bulk): that key first, then up to 3 other keys, and two models, because quota may be used up
@@ -195,14 +207,14 @@ async function sinhalaSummary(title, year, type, overview, bulk) {
             try {
                 const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
                     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 400 } }),
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 400 } }),
                     signal: AbortSignal.timeout(bulk ? 5000 : 6000)
                 });
                 if (!r.ok) { sumErr = "Gemini " + r.status + " (" + model + ")"; if (r.status === 429 || r.status === 503 || r.status === 404 || r.status === 400 || r.status === 401 || r.status === 403) { continue; } return ""; }       // a dead / limited key: try the next one (then the Cloudflare writer)
                 const j = await r.json();
                 const t = String((((j.candidates || [])[0] || {}).content || {}).parts ? j.candidates[0].content.parts.map(x => x.text || "").join("") : "").replace(/[*_`#>"]+/g, "").replace(/\s+/g, " ").trim();
-                if (t.length > 30 && /[\u0D80-\u0DFF]/.test(t)) { return t.slice(0, 600); }
-                sumErr = "Gemini answered, but not usable Sinhala text";
+                if (t.length > 30 && introClean(t, title, overview)) { return t.slice(0, 600); }
+                sumErr = "Gemini answered, but the Sinhala was not clean (English words or odd text)";
             } catch (e) { sumErr = "Gemini timeout / network"; }
         }
     }
@@ -212,8 +224,8 @@ async function sinhalaSummary(title, year, type, overview, bulk) {
         if (mt.llmEnabled()) {
             const t = String(await Promise.race([mt.llmText(prompt), new Promise((_, no) => setTimeout(() => no(new Error("Cloudflare timeout")), bulk ? 9000 : 6500))]))
                 .replace(/[*_`#>"]+/g, "").replace(/\s+/g, " ").trim();
-            if (t.length > 30 && /[\u0D80-\u0DFF]/.test(t)) { return t.slice(0, 600); }
-            sumErr += " | Cloudflare gave no usable Sinhala";
+            if (t.length > 30 && introClean(t, title, overview)) { return t.slice(0, 600); }
+            sumErr += " | Cloudflare gave no clean Sinhala";
         } else { sumErr += " | no Cloudflare fallback"; }
     } catch (e) { sumErr += " | Cloudflare: " + String(e && e.message || e).slice(0, 50); }
     return "";
@@ -386,7 +398,7 @@ async function intros(req, res) {
             let c = parse((await redis([["GET", ck]]))[0]);
             if (!c) { c = await tmdbInfo(m); }                 // fills the cache (and makes the intro on the way)
             if (!c || !c.overview) { r.failed++; r.why = c ? "TMDB has no overview" : "TMDB lookup failed (TMDB_API_KEY?)"; continue; }
-            if (c.si && !redo) { r.had++; continue; }
+            if (c.si && !redo && introClean(c.si, m.t, c.overview)) { r.had++; continue; }       // an intro with English words / odd text is made again even without "replace"
             const si = await sinhalaSummary(m.t, m.y, m.type, c.overview, true);
             if (si) { c.si = si; c.siTry = Date.now(); await redis([["SET", ck, JSON.stringify(c), "EX", 7 * 86400]]); r.made++; } else { r.failed++; r.why = sumErr || "no overview"; }
         } catch (e) { r.failed++; r.why = "error: " + String(e && e.message || e).slice(0, 60); }
