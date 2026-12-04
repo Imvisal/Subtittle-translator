@@ -540,6 +540,27 @@
     function runnerCall(act) {
         return fetch("/api/stats?cron=runner&act=" + act, { method: act === "status" ? "GET" : "POST", headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json().catch(function () { return {}; }); });
     }
+    // live runner log: pulled from GitHub through the server every 8 s while the box is open
+    (function () {
+        var box = document.getElementById("arLogBox"), pre = document.getElementById("arLog"), head = document.getElementById("arLogHead"), timer = null;
+        if (!box || !pre) { return; }
+        function load() {
+            if (!KEY || !box.open) { return; }
+            runnerCall("runlog").then(function (d) {
+                if (d.error) { head.textContent = d.error; return; }
+                if (!d.run) { head.textContent = "No runner run found."; pre.textContent = ""; return; }
+                var live = d.run.status !== "completed";
+                head.textContent = d.run.name + " - " + (live ? d.run.status + " (live)" : "finished: " + d.run.conclusion) + " - started " + new Date(d.run.started).toLocaleTimeString();
+                var atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+                pre.textContent = d.text || (d.steps || []).join("\n") || "Waiting for the log to start...";
+                if (atEnd) { pre.scrollTop = pre.scrollHeight; }
+            }).catch(function () { head.textContent = "Could not load the log."; });
+        }
+        box.addEventListener("toggle", function () {
+            clearInterval(timer);
+            if (box.open) { load(); timer = setInterval(load, 8000); }
+        });
+    })();
     function runnerStatus() {
         if (!KEY || !$("arState")) { return; }
         runnerCall("status").then(function (d) {

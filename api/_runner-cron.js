@@ -62,6 +62,29 @@ module.exports = async function runnerCron(req, res) {
             const runs = await active();
             return res.status(200).json({ ok: true, running: runs.length > 0, runs });
         }
+        if (act === "runlog") {
+            // the log of the newest runner run (a live one if any), read from GitHub so the admin page can show it
+            let best = null;
+            for (const wf of ["auto-translate.yml", "auto-films.yml", "auto-gaps.yml"]) {
+                const r = await gh("/actions/workflows/" + wf + "/runs?per_page=3").catch(() => null);
+                if (r && r.ok) { const j = await r.json(); (j.workflow_runs || []).forEach(x => { if (!best || String(x.created_at) > String(best.created_at)) { best = x; } }); }
+            }
+            if (!best) { return res.status(200).json({ ok: true, run: null, text: "" }); }
+            const jr = await gh("/actions/runs/" + best.id + "/jobs?per_page=5");
+            const jj = jr.ok ? await jr.json() : { jobs: [] };
+            const job = (jj.jobs || [])[0];
+            let text = "";
+            if (job) {
+                const lr = await gh("/actions/jobs/" + job.id + "/logs", { signal: AbortSignal.timeout(9000) }).catch(() => null);
+                if (lr && lr.ok) { text = await lr.text(); }
+            }
+            text = text.replace(/\r/g, "").replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /gm, "").replace(/\x1b\[[0-9;]*m/g, "");
+            const i = text.indexOf("Run node scripts/");
+            if (i > 0) { text = text.slice(i); }
+            if (text.length > 60000) { text = "...\n" + text.slice(-60000); }
+            const steps = job ? (job.steps || []).map(s => s.name + ": " + (s.conclusion || s.status)) : [];
+            return res.status(200).json({ ok: true, run: { id: best.id, name: best.name, status: best.status, conclusion: best.conclusion, started: best.run_started_at || best.created_at, url: best.html_url }, steps, text });
+        }
         if (act === "stop") {
             try { await g.redis([["SET", "aq:stop", "1", "EX", "7200"], ["DEL", "aq:manual"]]); } catch (e) { /* the cancel below still works */ }
             const runs = await active();
