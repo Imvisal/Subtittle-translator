@@ -7,7 +7,7 @@ try {
     const root = path.join(__dirname, "..");
     const out = path.join(root, "vendor", "ffmpeg");
     const ffDir = path.join(root, "node_modules", "@ffmpeg", "ffmpeg", "dist", "umd");
-    const coreDir = path.join(root, "node_modules", "@ffmpeg", "core", "dist", "umd");
+    const coreDir = path.join(root, "node_modules", "@ffmpeg", "core", "dist", "esm");
     if (!fs.existsSync(ffDir) || !fs.existsSync(coreDir)) { console.log("vendor-ffmpeg: packages not installed, skipping."); process.exit(0); }
     fs.mkdirSync(out, { recursive: true });
     let worker = "";
