@@ -12,12 +12,14 @@
     "@capacitor/local-notifications": "^8.0.0",
     "@capacitor/share": "^8.0.3",
     "@google/genai": "latest",
-    "adm-zip": "^0.5.16"
+    "adm-zip": "^0.5.16",
+    "@ffmpeg/ffmpeg": "0.12.10",
+    "@ffmpeg/core": "0.12.6"
   },
   "scripts": {
     "build:www": "node scripts/build-www.js",
     "cap:sync": "node scripts/build-www.js && cap sync android",
-    "vercel-build": "node scripts/minify.js"
+    "vercel-build": "node scripts/vendor-ffmpeg.js && node scripts/minify.js"
   },
   "devDependencies": {
     "esbuild": "0.24.2"
