@@ -1,0 +1,46 @@
+name: Self-host ffmpeg (browser merge)
+
+# Run it ONCE from the Actions tab ("Run workflow"). It downloads the browser ffmpeg (ffmpeg.wasm 0.12, single thread)
+# from the npm packages, puts the files in /vendor/ffmpeg and commits them to main, so merge.html can load the
+# engine from the site itself. (The Vercel build also tries this, but committed files always work.)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download ffmpeg.wasm
+        run: |
+          mkdir -p /tmp/ff && cd /tmp/ff && npm init -y >/dev/null
+          npm i @ffmpeg/ffmpeg@0.12.10 @ffmpeg/core@0.12.6
+          cd "$GITHUB_WORKSPACE"
+          rm -rf vendor/ffmpeg
+          FFROOT=/tmp/ff node -e '
+            const fs=require("fs"),path=require("path");
+            const base=process.env.FFROOT+"/node_modules/@ffmpeg";
+            const ff=base+"/ffmpeg/dist/umd", core=base+"/core/dist/umd", out="vendor/ffmpeg";
+            fs.mkdirSync(out,{recursive:true});
+            let worker="";
+            for(const f of fs.readdirSync(ff)){ if(!/\.js$/.test(f)) continue; fs.copyFileSync(path.join(ff,f),path.join(out,f)); if(/^\d+\.ffmpeg\.js$/.test(f)) worker=f; }
+            for(const f of ["ffmpeg-core.js","ffmpeg-core.wasm"]) fs.copyFileSync(path.join(core,f),path.join(out,f));
+            fs.writeFileSync(path.join(out,"manifest.json"),JSON.stringify({worker,ok:fs.existsSync(path.join(out,"ffmpeg.js"))}));
+            console.log("worker chunk:",worker||"none");
+          '
+          ls -la vendor/ffmpeg
+          cat vendor/ffmpeg/manifest.json
+      - name: Commit to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/ffmpeg
+          git commit -m "Self-host ffmpeg.wasm for the browser merge page" || echo "nothing to commit"
+          git pull --rebase
+          git push
