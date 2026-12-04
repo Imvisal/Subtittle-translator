@@ -76,7 +76,7 @@
             <div class="mg-log" id="mgLog" hidden></div>
         </div>
 
-        <p><small>Limits: the browser keeps the new file in memory while it is built, so videos bigger than about 1.8 GB cannot be merged here (the Windows app has no such limit). Use Chrome, Edge or Firefox on a computer. MP4, M4V and MOV videos give an .mp4; everything else (for example MKV) gives an .mkv.</small></p>
+        <p><small>MP4, M4V and MOV videos are merged without loading them into memory, so large files work, also on a phone. Other formats (for example MKV) are merged with a slower method that keeps the new file in memory, so they must be smaller than about 1.8 GB (the Windows app has no such limit). MP4 gives an .mp4, everything else gives an .mkv.</small></p>
 
     </article>
 
@@ -93,6 +93,7 @@
     </footer>
 </main>
 <script src="/web-account.js" defer></script>
+<script src="mp4mux.js"></script>
 <script src="merge.js"></script>
 </body>
 
