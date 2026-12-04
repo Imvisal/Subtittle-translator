@@ -90,7 +90,10 @@
     var fetchTok = 0;
     function fetchReady(item, s, e) {
         var tk0 = ++fetchTok;
-        Promise.resolve(window.__sinsubzIdToken ? window.__sinsubzIdToken() : "").catch(function () { return ""; }).then(function (tk) {
+        // wait until the sign-in state is known (web-account.js loads after this script), then read the token
+        Promise.resolve(window.__sinsubzAuthReady ? window.__sinsubzAuthReady() : null).catch(function () { /* go on */ }).then(function () {
+            return window.__sinsubzIdToken ? window.__sinsubzIdToken() : "";
+        }).catch(function () { return ""; }).then(function (tk) {
             if (tk) { return tk; }
             return Promise.resolve(window.__sinsubzSignIn ? window.__sinsubzSignIn() : null).catch(function () { /* closed */ }).then(function () { return window.__sinsubzIdToken ? window.__sinsubzIdToken() : ""; });
         }).then(function (tk) {
