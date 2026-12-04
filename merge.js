@@ -6,7 +6,8 @@
     var $ = function (id) { return document.getElementById(id); };
     var BASE = "/vendor/ffmpeg";
     var MAX = 1.8 * 1024 * 1024 * 1024;
-    var video = null, srtText = "", ff = null, busy = false, urlOut = "";
+    var video = null, srtText = "", ff = null, busy = false, urlOut = "", mode = "si";
+    function trackOpt() { return mode === "en" ? { lang: "eng", title: "English" } : { lang: "sin", title: "Sinhala" }; }
 
     function msg(t, bad) { var m = $("mgMsg"); m.textContent = t || ""; m.className = "mg-msg" + (bad ? " bad" : ""); }
     function refresh() { $("mgGo").disabled = busy || !video || !srtText; }
@@ -18,7 +19,7 @@
         $("mgVideoName").textContent = f.name + " (" + (f.size / 1048576).toFixed(0) + " MB)";
         var e1 = ext(f.name), isMp4 = e1 === "mp4" || e1 === "m4v" || e1 === "mov";
         if (f.size > MAX && !(isMp4 && window.SinMp4)) { msg("This video is too big to merge in the browser (limit about 1.8 GB). Use the Windows app instead.", true); refresh(); return; }
-        msg(""); video = f; refresh(); autoDetect(f);
+        msg(""); video = f; refresh(); if (mode === "en") { enDetect(f); } else { autoDetect(f); }
     });
 
     // ---------- subtitle: a Ready one from the site (found from the video file name, or searched), or the visitor's own .srt ----------
@@ -131,13 +132,13 @@
     }
 
     function autoDetect(file) {
-        $("mgHits").innerHTML = ""; $("mgEp").hidden = true; picked = null; srtText = ""; subMsg("");
+        $("mgHits").innerHTML = ""; $("mgEp").hidden = true; $("mgToEn").hidden = true; picked = null; srtText = ""; subMsg("");
         var q = parseName(file.name);
         if (!q.title) { subMsg("Could not read a title from the file name. Search for it below, or choose your own .srt.", true); return; }
         subMsg('Looking for "' + q.title + '"' + (q.year ? " (" + q.year + ")" : "") + " in the Ready subtitles...");
         loadReady().then(function (items) {
             var hits = rank(items, q);
-            if (!hits.length) { subMsg('No Ready Sinhala subtitle for "' + q.title + '" yet. Search with another name below, or choose your own .srt. You can also request it on the site.', true); return; }
+            if (!hits.length) { subMsg('No Ready Sinhala subtitle for "' + q.title + '" yet. Search with another name below, choose your own .srt, or use the English subtitle.', true); $("mgToEn").hidden = false; return; }
             var top = hits[0], second = hits[1];
             var sure = norm(top.t) === norm(q.title) && (!second || norm(second.t) !== norm(top.t) || (q.year && Math.abs(Number(top.y) - q.year) <= 1));
             if (sure) { useReady(top, q.s, q.e); if (hits.length > 1) { showHits(hits, q); } }
@@ -160,7 +161,7 @@
 
     $("mgSub").addEventListener("change", function () {
         var f = this.files && this.files[0];
-        srtText = ""; picked = null; fetchTok++; $("mgEp").hidden = true; $("mgHits").innerHTML = ""; $("mgDone").hidden = true;
+        srtText = ""; picked = null; fetchTok++; enTok++; $("mgEnNext").hidden = true; $("mgEp").hidden = true; $("mgHits").innerHTML = ""; $("mgDone").hidden = true;
         if (!f) { $("mgSubName").textContent = "No subtitle chosen"; refresh(); return; }
         var rd = new FileReader();
         rd.onload = function () {
@@ -171,6 +172,129 @@
         };
         rd.readAsText(f, "utf-8");
     });
+
+    // ---------- English: found and downloaded from SubDL automatically ----------
+    var enSel = null, enCands = [], enIdx = 0, enTok = 0;
+
+    function setMode(m) {
+        mode = m;
+        $("mgTabSi").className = "mg-tab" + (m === "si" ? " on" : "");
+        $("mgTabEn").className = "mg-tab" + (m === "en" ? " on" : "");
+        $("mgSi").hidden = m !== "si"; $("mgEn").hidden = m !== "en"; $("mgToEn").hidden = true;
+        srtText = ""; picked = null; enSel = null; fetchTok++; enTok++; $("mgDone").hidden = true; $("mgSubName").textContent = "No subtitle chosen"; subMsg("");
+        $("mgHits").innerHTML = ""; $("mgEnHits").innerHTML = ""; $("mgEp").hidden = true; $("mgEnEp").hidden = true; $("mgEnNext").hidden = true;
+        refresh();
+        if (video) { if (m === "en") { enDetect(video); } else { autoDetect(video); } }
+    }
+    $("mgTabSi").addEventListener("click", function () { if (mode !== "si") { setMode("si"); } });
+    $("mgTabEn").addEventListener("click", function () { if (mode !== "en") { setMode("en"); } });
+    $("mgToEn").addEventListener("click", function () { setMode("en"); });
+
+    function enHits(list, q) {
+        var box = $("mgEnHits"); box.innerHTML = "";
+        list.slice(0, 8).forEach(function (it) {
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "mg-hit";
+            b.textContent = it.title + (it.year ? " (" + it.year + ")" : "") + (it.type === "series" ? " - TV series" : " - Film");
+            b.addEventListener("click", function () { box.innerHTML = ""; enPick(it, q ? q.s : 0, q ? q.e : 0); });
+            box.appendChild(b);
+        });
+    }
+
+    function enSearch(q) {
+        return fetch("/api/search?query=" + encodeURIComponent(q.title)).then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error("x"); } return d; }); }).then(function (d) {
+            var list = (d && d.results || []).filter(function (x) { return x && /^tt\d{5,10}$/.test(x.imdbID || ""); });
+            var nq = norm(q.title);
+            list.forEach(function (x) {
+                var sc = norm(x.title) === nq ? 100 : (norm(x.title).indexOf(nq) >= 0 || nq.indexOf(norm(x.title)) >= 0) ? 50 : 0;
+                if (q.year && x.year && Math.abs(Number(x.year) - q.year) <= 1) { sc += 20; }
+                if (q.s && x.type === "series") { sc += 30; } else if (q.s && x.type === "movie") { sc -= 30; }
+                x.__sc = sc;
+            });
+            list.sort(function (a, b) { return b.__sc - a.__sc; });
+            return list;
+        });
+    }
+
+    function enDetect(file) {
+        $("mgEnHits").innerHTML = ""; $("mgEnEp").hidden = true; enSel = null; srtText = ""; subMsg("");
+        var q = parseName(file.name);
+        if (!q.title) { subMsg("Could not read a title from the file name. Search for it below, or choose your own .srt.", true); return; }
+        subMsg('Looking for "' + q.title + '"' + (q.year ? " (" + q.year + ")" : "") + "...");
+        var tk = ++enTok;
+        enSearch(q).then(function (list) {
+            if (tk !== enTok) { return; }
+            if (!list.length) { subMsg('Nothing found for "' + q.title + '". Search with another name below, or choose your own .srt.', true); return; }
+            var top = list[0], sure = top.__sc >= 120 || (top.__sc >= 100 && (!list[1] || list[1].__sc < 100));
+            if (sure) { enPick(top, q.s, q.e); if (list.length > 1) { enHits(list, q); } }
+            else { subMsg("Is it one of these? Choose the right one."); enHits(list, q); }
+        }).catch(function () { if (tk === enTok) { subMsg("Search failed. Check your connection and try again.", true); } });
+    }
+
+    var enFindT = 0, enFindD = 0;
+    $("mgEnFind").addEventListener("input", function () {
+        var v = this.value.trim(), tk = ++enFindT;
+        clearTimeout(enFindD);
+        if (v.length < 2) { $("mgEnHits").innerHTML = ""; return; }
+        enFindD = setTimeout(function () {
+            var q = parseName(v); if (!q.title) { q.title = v; }
+            enSearch(q).then(function (list) {
+                if (tk !== enFindT) { return; }
+                if (!list.length) { $("mgEnHits").innerHTML = ""; subMsg('Nothing found for "' + v + '". Check the spelling.', true); return; }
+                subMsg(""); enHits(list, q);
+            }).catch(function () { subMsg("Search failed. Check your connection and try again.", true); });
+        }, 450);
+    });
+
+    function enPick(it, s, e) {
+        enSel = it; srtText = ""; $("mgDone").hidden = true;
+        var tv = it.type === "series";
+        $("mgEnEp").hidden = !tv;
+        if (tv) { $("mgEnS").value = s || Number($("mgEnS").value) || 1; $("mgEnE").value = e || Number($("mgEnE").value) || 1; }
+        enFetch();
+    }
+    var enFetchD = 0;
+    function enEpChange() { clearTimeout(enFetchD); enFetchD = setTimeout(function () { if (enSel) { srtText = ""; refresh(); enFetch(); } }, 500); }
+    $("mgEnS").addEventListener("input", enEpChange); $("mgEnE").addEventListener("input", enEpChange);
+
+    function decodeBytes(bytes) {
+        try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch (e) { return new TextDecoder("windows-1252").decode(bytes); }
+    }
+
+    function enFetch() {
+        var it = enSel, tk = ++enTok, tv = it.type === "series";
+        var s = tv ? Math.max(1, Number($("mgEnS").value) || 1) : 0, e = tv ? Math.max(1, Number($("mgEnE").value) || 1) : 0;
+        var title = it.title + (it.year ? " (" + it.year + ")" : "") + (tv ? " S" + String(s).padStart(2, "0") + "E" + String(e).padStart(2, "0") : "");
+        $("mgSubName").textContent = title + " - English subtitle"; $("mgEnNext").hidden = true; enCands = []; enIdx = 0;
+        subMsg("Searching for the English subtitle...");
+        var qs = "imdb_id=" + encodeURIComponent(it.imdbID) + "&type=" + (tv ? "episode&season=" + s + "&episode=" + e : "movie");
+        fetch("/api/subtitles?" + qs).then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || "x"); } return d; }); }).then(function (d) {
+            if (tk !== enTok) { return; }
+            var list = (d.results || []).filter(function (x) { return x && x.downloadUrl && !/^(ass|ssa|sub)$/i.test(x.format || "") && String(x.language || "EN").toUpperCase() === "EN"; });
+            if (d.fallback || !list.length) { subMsg("No English subtitle was found for " + title + ". Try another title, or choose your own .srt.", true); return; }
+            list.sort(function (a, b) { return (a.hearingImpaired ? 1 : 0) - (b.hearingImpaired ? 1 : 0); });
+            enCands = list; enIdx = 0; enTry(tk);
+        }).catch(function () { if (tk === enTok) { subMsg("Could not search for subtitles. Check your connection and try again.", true); } });
+    }
+
+    function enTry(tk) {
+        if (tk !== enTok) { return; }
+        if (enIdx >= enCands.length) { subMsg("No more English subtitles for this one. Choose your own .srt.", true); $("mgEnNext").hidden = true; return; }
+        var c = enCands[enIdx++];
+        subMsg("Downloading the English subtitle (" + enIdx + " of " + enCands.length + ")...");
+        var u = String(c.downloadUrl || "");
+        fetch("/api/subtitle-download?url=" + encodeURIComponent(u)).then(function (r) { return r.json().then(function (d) { if (!r.ok || !d.data) { throw new Error("x"); } return d; }); }).then(function (d) {
+            if (tk !== enTok) { return; }
+            var bin = atob(d.data), bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
+            if (bytes[0] === 0x50 && bytes[1] === 0x4b) { throw new Error("zip"); }
+            var t = decodeBytes(bytes).replace(/^﻿/, "");
+            var n = (t.match(/\d+:\d{2}:\d{2}[,.]\d{1,3}\s*-->/g) || []).length;
+            if (n < 20) { throw new Error("small"); }
+            srtText = t; subMsg(n + " lines ready (" + (c.release || c.fileName || "English") + ")."); $("mgEnNext").hidden = enIdx >= enCands.length; refresh();
+        }).catch(function () { if (tk === enTok) { enTry(tk); } });
+    }
+    $("mgEnNext").addEventListener("click", function () { srtText = ""; refresh(); enTry(enTok); });
 
     function loadScript(src) {
         return new Promise(function (ok, no) {
@@ -223,7 +347,7 @@
             try {
                 msg("Merging...");
                 $("mgBar").style.width = "30%";
-                var fast = await window.SinMp4.merge(video, srtText);
+                var fast = await window.SinMp4.merge(video, srtText, trackOpt());
                 var baseName = video.name.replace(/\.[^.]+$/, "");
                 urlOut = URL.createObjectURL(fast);
                 var la = $("mgLink"); la.href = urlOut; la.download = baseName + ".SinSubz.mp4";
@@ -264,7 +388,7 @@
                 args.push("-map", "0:v", "-map", "0:a?", "-map", "0:s?", "-map", "0:t?", "-map", "1:0", "-c", "copy", "-c:s", "srt");
                 for (var i = 0; i < n; i++) { args.push("-disposition:s:" + i, "0"); }
             }
-            args.push("-metadata:s:s:" + n, "language=sin", "-metadata:s:s:" + n, "title=Sinhala", "-disposition:s:" + n, "default", "-y", outName);
+            args.push("-metadata:s:s:" + n, "language=" + trackOpt().lang, "-metadata:s:s:" + n, "title=" + trackOpt().title, "-disposition:s:" + n, "default", "-y", outName);
 
             msg("Merging...");
             var code = await f.exec(args);

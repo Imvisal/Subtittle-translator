@@ -76,7 +76,9 @@
     function find(buf, parent, type) { var c = children(buf, parent.start + 8, parent.end); for (var i = 0; i < c.length; i++) { if (c[i].type === type) { return c[i]; } } return null; }
 
     // ---- the new track ----
-    function buildTrak(cues, movieMs, trackId, movieTimescale) {
+    function buildTrak(cues, movieMs, trackId, movieTimescale, opt) {
+        opt = opt || {};
+        var trackName = String(opt.title || "Sinhala"), code = String(opt.lang || "sin");
         var samples = [], times = [], cursor = 0, i;
         function addSample(bytes, dur) { if (dur > 0) { samples.push(bytes); times.push(dur); } }
         var empty = new Uint8Array([0, 0]);
@@ -102,8 +104,8 @@
         var stsz = box("stsz", [u32(0), u32(0), u32(N)].concat(samples.map(function (s) { return u32(s.length); })));
         var dataLen = 0; for (j = 0; j < N; j++) { dataLen += samples[j].length; }
 
-        var hdlr = box("hdlr", [u32(0), u32(0), str4("sbtl"), zeros(12), Array.prototype.map.call("Sinhala", function (ch) { return ch.charCodeAt(0); }).concat([0])]);
-        var lang = (0x13 << 10) | (0x09 << 5) | 0x0E;          // "sin"
+        var hdlr = box("hdlr", [u32(0), u32(0), str4("sbtl"), zeros(12), Array.prototype.map.call(trackName, function (ch) { return ch.charCodeAt(0) & 127; }).concat([0])]);
+        var lang = ((code.charCodeAt(0) - 0x60) << 10) | ((code.charCodeAt(1) - 0x60) << 5) | (code.charCodeAt(2) - 0x60);          // ISO 639-2/T code, "sin" or "eng"
         var mdhd = box("mdhd", [u32(0), u32(0), u32(0), u32(1000), u32(total), u16(lang), u16(0)]);
         var dinf = box("dinf", [box("dref", [u32(0), u32(1), box("url ", [u32(1)])])]);
         var tkhdDur = Math.round(total / 1000 * movieTimescale);
@@ -145,7 +147,7 @@
         return root;
     }
 
-    async function merge(file, srtText) {
+    async function merge(file, srtText, opt) {
         var cues = parseSrt(srtText);
         if (!cues.length) { throw new Error("The subtitle has no lines."); }
         var boxes = await topBoxes(file);
@@ -179,7 +181,7 @@
         // layout: every box except moov (original order), then the subtitle data (mdat), then the new moov
         var keep = boxes.filter(function (b) { return b.type !== "moov"; });
         var keepLen = keep.reduce(function (s, b) { return s + b.size; }, 0);
-        var track = buildTrak(cues, movieMs, newId, timescale);
+        var track = buildTrak(cues, movieMs, newId, timescale, opt);
         var mdatHdr = new Uint8Array(u32(track.dataLen + 8).concat(str4("mdat")));
         var dataOffset = keepLen + 8;
         var trak = track.make(dataOffset);

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Merge a Sinhala subtitle into your video file in the browser. Nothing is uploaded: the video stays on your computer.">
+    <meta name="description" content="Merge a Sinhala or English subtitle into your video file in the browser. Nothing is uploaded: the video stays on your computer.">
     <meta name="theme-color" content="#07080d">
     <meta name="robots" content="noindex">
     <title>Merge Subtitle Into Video | SinSubz</title>
@@ -28,6 +28,8 @@
         .mg-hit:hover { border-color: #6c5ce7; }
         .mg-or { margin: 10px 0 6px; opacity: .7; }
         #mgEp label { margin-right: 14px; } #mgEp select { margin-left: 6px; padding: 6px; border-radius: 8px; background: transparent; color: inherit; border: 1px solid rgba(255,255,255,.25); }
+        .mg-tabs { display: flex; gap: 8px; margin: 8px 0 10px; } .mg-tab { flex: 1; padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: inherit; font: inherit; cursor: pointer; } .mg-tab.on { background: #6c5ce7; border-color: #6c5ce7; color: #fff; font-weight: 600; }
+        #mgEnEp label { margin-right: 14px; } #mgEnEp input { width: 70px; margin-left: 6px; padding: 6px; border-radius: 8px; background: transparent; color: inherit; border: 1px solid rgba(255,255,255,.25); font: inherit; }
         .mg-log { max-height: 160px; overflow: auto; font-size: 12px; opacity: .7; white-space: pre-wrap; margin-top: 8px; }
     </style>
 </head>
@@ -39,7 +41,7 @@
         <a href="index.html" class="back-home">← Back to SinSubz</a>
         <div id="webAcct" hidden></div>
         <h1>Merge a subtitle into your video</h1>
-        <p>Pick your video and a Sinhala .srt. You get a new video file that already has the subtitle in it, as a selectable "Sinhala" track. The picture and sound are not re-encoded, so it is quick and the quality stays the same. Your video is not uploaded anywhere; everything happens in this browser tab.</p>
+        <p>Pick your video and a subtitle: a Sinhala one from SinSubz, or the English one (found and downloaded for you automatically). You get a new video file that already has the subtitle in it, as a selectable "Sinhala" or "English" track. The picture and sound are not re-encoded, so it is quick and the quality stays the same. Your video is not uploaded anywhere; everything happens in this browser tab.</p>
     </header>
 
     <article class="legal-content guide">
@@ -53,14 +55,30 @@
 
         <div class="mg-card">
             <h3>2. Subtitle</h3>
+            <div class="mg-tabs">
+                <button type="button" class="mg-tab on" id="mgTabSi">Sinhala (SinSubz)</button>
+                <button type="button" class="mg-tab" id="mgTabEn">English (auto download)</button>
+            </div>
             <div class="mg-name" id="mgSubName">No subtitle chosen</div>
             <div class="mg-msg" id="mgSubMsg"></div>
+            <button type="button" class="mg-btn" id="mgToEn" hidden>Use the English subtitle instead</button>
+            <div id="mgEn" hidden>
+                <div id="mgEnEp" hidden>
+                    <label>Season <input type="number" id="mgEnS" min="1" max="99" value="1"></label>
+                    <label>Episode <input type="number" id="mgEnE" min="1" max="999" value="1"></label>
+                </div>
+                <input type="search" id="mgEnFind" class="mg-input" placeholder="Search a film or TV series (English subtitle)" autocomplete="off">
+                <div id="mgEnHits" class="mg-hits"></div>
+                <button type="button" class="mg-btn" id="mgEnNext" hidden>Try another English subtitle</button>
+            </div>
+            <div id="mgSi">
             <div id="mgEp" hidden>
                 <label>Season <select id="mgS"></select></label>
                 <label>Episode <select id="mgE"></select></label>
             </div>
             <input type="search" id="mgFind" class="mg-input" placeholder="Search the Ready Sinhala subtitles by title" autocomplete="off">
             <div id="mgHits" class="mg-hits"></div>
+            </div>
             <p class="mg-or">or use your own file:</p>
             <label class="mg-btn" for="mgSub">Choose .srt…</label>
             <input type="file" id="mgSub" accept=".srt" hidden>
