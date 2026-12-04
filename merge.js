@@ -19,7 +19,7 @@
         $("mgVideoName").textContent = f.name + " (" + (f.size / 1048576).toFixed(0) + " MB)";
         var e1 = ext(f.name), isMp4 = e1 === "mp4" || e1 === "m4v" || e1 === "mov";
         if (f.size > MAX && !(isMp4 && window.SinMp4)) { msg("This video is too big to merge in the browser (limit about 1.8 GB). Use the Windows app instead.", true); refresh(); return; }
-        msg(""); video = f; refresh(); if (mode === "en") { enDetect(f); } else { autoDetect(f); }
+        msg(""); video = f; refresh(); if (mode === "en") { enDetect(f); } else if (!picked) { autoDetect(f); }
     });
 
     // ---------- subtitle: a Ready one from the site (found from the video file name, or searched), or the visitor's own .srt ----------
@@ -416,6 +416,16 @@
         if (mounted && f) { try { await f.unmount("/in"); } catch (e) { /* ignore */ } try { await f.deleteFile("sub.srt"); } catch (e) { /* ignore */ } }
         busy = false; $("mgCancel").hidden = true; refresh();
     }
+
+    // opened from a title page ("Merge into my video"): /merge.html?id=<title id>&s=&e= preselects that Ready subtitle
+    (function fromLink() {
+        var p = new URLSearchParams(location.search), id = p.get("id");
+        if (!id) { return; }
+        loadReady().then(function (items) {
+            var it = items.filter(function (x) { return x.id === id; })[0];
+            if (it) { useReady(it, Number(p.get("s")) || 0, Number(p.get("e")) || 0); }
+        }).catch(function () { /* the visitor can still search */ });
+    })();
 
     $("mgGo").addEventListener("click", merge);
     $("mgCancel").addEventListener("click", function () {

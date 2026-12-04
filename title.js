@@ -305,6 +305,7 @@
             '<div class="tp-mt">Download Sinhala subtitle</div><div class="tp-ms">' + esc(label) + '</div>' +
             '<div class="tp-sec">Original subtitle</div>' +
             '<a class="tp-opt tp-opt-a" href="' + fileUrl(si, ei) + '" download><span class="tp-ot"><b>' + (rel ? esc(rel) : "Ready subtitle") + ' <i class="tp-tag-si">Sinhala</i></b><span>Works with most versions. Ready now.</span></span><span class="tp-obtn">'+DL+'</span></a>' +
+            '<a class="tp-opt tp-opt-m" href="/merge.html?id=' + encodeURIComponent(D.id) + '&s=' + si + '&e=' + ei + '"><span class="tp-ot"><b>Merge into my video</b><span>Put this subtitle inside your video file, in the browser. Nothing is uploaded.</span></span><span class="tp-obtn">Merge</span></a>' +
             '<div class="tp-sec">Other Sinhala subtitle video versions <small>synced to your file</small></div>' +
             '<div class="tp-rels" id="tpRels"><p class="tp-mp">Loading versions\u2026</p></div>' +
             '<div class="tp-adbox" id="tpAdBox" hidden><div class="tp-adlbl">Advertisement</div></div>' +
