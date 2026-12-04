@@ -472,8 +472,10 @@ module.exports = async function autoq(req, res) {
                         const have = new Set(Object.keys(x.m.eps || {}));
                         const seasons = seasonsOf(d).filter(se => !(se.air && se.air > t));
                         const total = seasons.reduce((a, se) => a + se.n, 0);
-                        if (!(have.size >= total * 0.5)) { dbg.few++; } else if (total > MAX_EPISODES || total <= 0) { dbg.full++; }
-                        if (total > 0 && total <= MAX_EPISODES && have.size >= total * 0.5) {          // mostly finished: only the holes; a series with a few episodes done is not a "gap" job
+                        const fullSeason = seasons.some(se => { for (let e = 1; e <= se.n; e++) { if (!have.has(se.s + "x" + e)) { return false; } } return true; });      // a whole season is in the library: a new season of it is a gap job even when it is bigger
+                        const enough = have.size >= total * 0.5 || fullSeason;
+                        if (!enough) { dbg.few++; } else if (total > MAX_EPISODES || total <= 0) { dbg.full++; }
+                        if (total > 0 && total <= MAX_EPISODES && enough) {          // mostly finished: only the holes; a series with a few episodes done is not a "gap" job
                             const miss = [];
                             const holey = seasons.filter(se => { for (let e = 1; e <= se.n; e++) { if (!have.has(se.s + "x" + e)) { return true; } } return false; });
                             await Promise.all(holey.slice(0, 12).map(async se => {
