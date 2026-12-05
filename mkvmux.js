@@ -122,7 +122,14 @@
             keepParts.push(elMin(0x88, new Uint8Array([0])));
             return el(ID.TRACKENTRY, cat(keepParts));
         });
-        var newTracks = el(ID.TRACKS, cat(oldEntries.concat([entry])));
+        // the Sinhala track goes BEFORE the other subtitle tracks: players that simply pick the first subtitle track then pick it
+        var firstSub = -1;
+        kids(tracks, 0, tracks.length).forEach(function (k, i) {
+            if (firstSub >= 0 || k.id !== ID.TRACKENTRY) { return; }
+            if (kids(tracks, k.ds, k.de).some(function (t) { return t.id === 0x83 && tracks[t.ds] === 17; })) { firstSub = i; }
+        });
+        if (firstSub < 0) { oldEntries.push(entry); } else { oldEntries.splice(firstSub, 0, entry); }
+        var newTracks = el(ID.TRACKS, cat(oldEntries));
 
         // ---- cluster times (first child of each cluster is its Timecode) ----
         var times = [];

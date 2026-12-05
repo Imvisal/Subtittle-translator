@@ -200,7 +200,17 @@
         // next_track_ID (the last 4 bytes of mvhd) and the moov size
         var nextOff = mvhd.end - 4;
         if (dv.getUint32(nextOff) <= newId) { dv.setUint32(nextOff, newId + 1); }
-        var newMoov = cat([moov, trak]);
+        // the new track goes before the first existing subtitle track (players that pick the first subtitle then pick Sinhala)
+        var insertAt = moov.length;
+        kids.some(function (c) {
+            if (c.type !== "trak") { return false; }
+            var mdia = find(moov, c, "mdia"), hd = mdia && find(moov, mdia, "hdlr");
+            if (!hd) { return false; }
+            var ht = String.fromCharCode(moov[hd.start + 16], moov[hd.start + 17], moov[hd.start + 18], moov[hd.start + 19]);
+            if (ht === "sbtl" || ht === "subt" || ht === "text" || ht === "clcp") { insertAt = c.start; return true; }
+            return false;
+        });
+        var newMoov = cat([moov.subarray(0, insertAt), trak, moov.subarray(insertAt)]);
         new DataView(newMoov.buffer).setUint32(0, newMoov.length);
 
         var parts = keep.map(function (b) { return file.slice(b.start, b.start + b.size); });
