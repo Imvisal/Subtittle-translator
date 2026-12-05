@@ -1512,7 +1512,7 @@
                     if (!d.results.length) { lines.push("No Gemini key is set at all (GEMINI_SUMMARY_KEY or GEMINI_API_KEY)."); }
                     else if (!d.hasSummaryKey) { lines.push("GEMINI_SUMMARY_KEY is not set in Vercel (or the site was not redeployed after adding it), so the last translation key is used."); }
                     d.results.forEach(function (x) {
-                        lines.push((x.ok ? "OK    " : "FAIL  ") + x.label + " (" + x.tail + ") - " + (x.status || "no answer") + ", " + (x.ms || 0) + " ms" + (x.ok ? ': "' + x.sample + '"' : " - " + (x.note || "")));
+                        lines.push((x.ok ? "OK    " : "FAIL  ") + x.label + " (" + x.tail + ", " + (x.model || "?") + ") - " + (x.status || "no answer") + ", " + (x.ms || 0) + " ms" + (x.ok ? ': "' + x.sample + '"' : " - " + (x.note || "")));
                     });
                     lines.push("Cloudflare backup writer: " + (d.cloudflare ? "on" : "off"));
                     out.textContent = lines.join("\n");

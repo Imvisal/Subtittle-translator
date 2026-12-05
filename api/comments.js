@@ -137,7 +137,26 @@ module.exports = async function handler(req, res) {
 
             const parent = clean(body.parent, 40);
             const film = clean(body.film, 80);
-            const imdb = /^tt\d{5,10}$/.test(String(body.imdb || "")) ? String(body.imdb) : "";
+            let imdb = /^tt\d{5,10}$/.test(String(body.imdb || "")) ? String(body.imdb) : "";
+            // the popup after a translation on the home page only knows the file name: match it to a Ready title so
+            // the comment shows on that film / TV page too
+            if (!imdb && !parent && film) {
+                try {
+                    const norm = v => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+                    const f = norm(film);
+                    const [flat] = await redis([["HGETALL", "rdy:idx"]]);
+                    let best = null;
+                    for (let i = 0; flat && i + 1 < flat.length; i += 2) {
+                        let m; try { m = JSON.parse(flat[i + 1]); } catch (e) { continue; }
+                        const t = norm(m && m.t);
+                        if (t.length < 3 || !f.startsWith(t)) continue;
+                        const rest = f.slice(t.length);
+                        if (m.y && /^(19|20)\d\d/.test(rest) && rest.slice(0, 4) !== String(m.y)) continue;
+                        if (!best || t.length > best.len) best = { id: flat[i], len: t.length };
+                    }
+                    if (best && /^tt\d{5,10}$/.test(best.id)) imdb = best.id;
+                } catch (e) { /* stays a general comment */ }
+            }
 
             const uk = uidKey(who.uid);
             const [count] = await redis([["INCR", "cm:rl:" + uk], ["EXPIRE", "cm:rl:" + uk, 3600]]);

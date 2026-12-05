@@ -202,7 +202,7 @@ async function sinhalaSummary(title, year, type, overview, bulk) {
     const first = (process.env.GEMINI_SUMMARY_KEY || "").trim() || keys[keys.length - 1];
     const tryKeys = bulk ? [...new Set([first].concat(keys.slice().reverse().slice(0, 4)))].filter(Boolean) : [first];
     // "-latest" always points at a live model (Google retired gemini-2.5-flash-lite for new keys: 404)
-    const models = bulk ? ["gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"] : ["gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
+    const models = bulk ? ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"] : ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
     for (const model of models) {
         for (const key of tryKeys) {
             try {
@@ -398,20 +398,23 @@ async function introPing(req, res) {
         const t0 = Date.now();
         const out = { label: it.label, tail: "..." + it.key.slice(-4) };
         try {
-            const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent", {
-                method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": it.key },
-                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 100 } }),
-                signal: AbortSignal.timeout(12000)
-            });
-            out.ms = Date.now() - t0; out.status = r.status;
-            if (r.ok) {
-                const j = await r.json();
-                const t = String((((j.candidates || [])[0] || {}).content || {}).parts ? j.candidates[0].content.parts.map(x => x.text || "").join("") : "").trim();
-                out.ok = /[\u0D80-\u0DFF]/.test(t); out.sample = t.slice(0, 80);
-                if (!out.ok) { out.note = "answered, but no Sinhala text"; }
-            } else {
+            for (const model of ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]) {
+                const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+                    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": it.key },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 100 } }),
+                    signal: AbortSignal.timeout(12000)
+                });
+                out.ms = Date.now() - t0; out.status = r.status; out.model = model;
+                if (r.ok) {
+                    const j = await r.json();
+                    const t = String((((j.candidates || [])[0] || {}).content || {}).parts ? j.candidates[0].content.parts.map(x => x.text || "").join("") : "").trim();
+                    out.ok = /[\u0D80-\u0DFF]/.test(t); out.sample = t.slice(0, 80);
+                    if (!out.ok) { out.note = "answered, but no Sinhala text"; }
+                    break;
+                }
                 let m = ""; try { const j = await r.json(); m = (j.error && j.error.message) || ""; } catch (e) { /* no body */ }
-                out.ok = false; out.note = m.slice(0, 160) || ("HTTP " + r.status);
+                out.ok = false; out.note = (model + ": " + (m || ("HTTP " + r.status))).slice(0, 160);
+                if (r.status !== 404) { break; }
             }
         } catch (e) { out.ms = Date.now() - t0; out.ok = false; out.note = /abort|timeout/i.test(String(e && e.name || e)) ? "no answer within 12 s (timeout)" : "network: " + String(e && e.message || e).slice(0, 80); }
         return out;
