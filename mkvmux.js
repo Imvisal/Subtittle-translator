@@ -132,13 +132,13 @@
         var newTracks = el(ID.TRACKS, cat(oldEntries));
 
         // ---- cluster times (first child of each cluster is its Timecode) ----
-        var times = [];
+        var times = [], tcEnd = [];
         for (var c = 0; c < clusters.length; c++) {
             var cb = await readBytes(file, clusters[c].ds, Math.min(clusters[c].de, clusters[c].ds + 24)), t = -1;
             var p = 0;
             while (p < cb.length - 2) {
                 var ei = vint(cb, p, true), es2 = vint(cb, p + ei.len, false);
-                if (ei.val === ID.TIMECODE) { t = readUint(cb, p + ei.len + es2.len, es2.val); break; }
+                if (ei.val === ID.TIMECODE) { t = readUint(cb, p + ei.len + es2.len, es2.val); tcEnd.push(p + ei.len + es2.len + es2.val); break; }
                 p += ei.len + es2.len + es2.val;
             }
             if (t < 0) { throw new Error("cluster without timecode"); }
@@ -227,8 +227,11 @@
             if (c.id === ID.TRACKS) { parts.push(newTracks); }
             else if (c.id === ID.CLUSTER) {
                 var idx = clusters.indexOf(c);
-                parts.push(cat([idBytes(ID.CLUSTER), size8((c.de - c.ds) + extraBytes[idx].length)]), file.slice(c.ds, c.de));
-                if (extraBytes[idx].length) { parts.push(extraBytes[idx]); }
+                parts.push(cat([idBytes(ID.CLUSTER), size8((c.de - c.ds) + extraBytes[idx].length)]));
+                // the subtitle blocks go right after the cluster's Timecode (the start of the cluster), so players receive them before the
+                // video of that cluster is shown; at the end of the cluster they would arrive too late for the first lines
+                if (extraBytes[idx].length) { parts.push(file.slice(c.ds, c.ds + tcEnd[idx]), extraBytes[idx], file.slice(c.ds + tcEnd[idx], c.de)); }
+                else { parts.push(file.slice(c.ds, c.de)); }
             }
             else if (c.id === ID.CUES) { parts.push(buildCues(safeMap)); }
             else if (c.id === ID.SEEKHEAD) { parts.push(buildSeek(c.seek || [], safeMap)); }
