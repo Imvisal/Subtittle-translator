@@ -347,9 +347,12 @@
         var quick = mp4 ? window.SinMp4 : (mkv ? window.SinMkv : null);
         if (quick) {
             try {
-                msg("Merging...");
-                $("mgBar").style.width = "30%";
-                var fast = await quick.merge(video, srtText, trackOpt());
+                msg("Merging... 0%");
+                $("mgBar").style.width = "0%";
+                var fast = await quick.merge(video, srtText, trackOpt(), function (fr) {
+                    var pc = Math.round(fr * 100);
+                    $("mgBar").style.width = pc + "%"; msg("Merging... " + pc + "%");
+                });
                 var baseName = video.name.replace(/\.[^.]+$/, "");
                 urlOut = URL.createObjectURL(fast);
                 var la = $("mgLink"); la.href = urlOut; la.download = baseName + ".SinSubz." + (mp4 ? "mp4" : "mkv");

@@ -62,8 +62,9 @@
         return out.sort(function (x, y) { return x.a - y.a; });
     }
 
-    async function merge(file, srtText, opt) {
+    async function merge(file, srtText, opt, onP) {
         opt = opt || {};
+        var rep = function (f) { try { if (onP) { onP(Math.max(0, Math.min(0.99, f))); } } catch (e) { /* ignore */ } };
         var cues = parseSrt(srtText);
         if (!cues.length) { throw new Error("The subtitle has no lines."); }
 
@@ -90,6 +91,7 @@
             if (de > dataEnd) { throw new Error("broken segment"); }
             ch.push({ id: ii.val, start: pos, ds: ds, de: de, hl: ii.len + s2.len });
             pos = de;
+            rep(0.6 * (pos - dataStart) / Math.max(1, dataEnd - dataStart));
         }
         if (!ch.length) { throw new Error("empty segment"); }
         var clusters = ch.filter(function (c) { return c.id === ID.CLUSTER; });
@@ -125,6 +127,7 @@
             }
             if (t < 0) { throw new Error("cluster without timecode"); }
             times.push(t);
+            rep(0.6 + 0.35 * (c + 1) / clusters.length);
         }
         for (var q = 1; q < times.length; q++) { if (times[q] < times[q - 1]) { throw new Error("clusters not in order"); } }
 

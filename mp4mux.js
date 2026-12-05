@@ -147,10 +147,13 @@
         return root;
     }
 
-    async function merge(file, srtText, opt) {
+    async function merge(file, srtText, opt, onP) {
+        var rep = function (f) { try { if (onP) { onP(f); } } catch (e) { /* ignore */ } };
         var cues = parseSrt(srtText);
         if (!cues.length) { throw new Error("The subtitle has no lines."); }
+        rep(0.1);
         var boxes = await topBoxes(file);
+        rep(0.5);
         var moovB = boxes.filter(function (b) { return b.type === "moov"; });
         if (moovB.length !== 1 || boxes.some(function (b) { return b.type === "moof"; })) { throw new Error("not a plain mp4"); }
         var mb = moovB[0];
@@ -176,6 +179,7 @@
         });
         var newId = maxId + 1;
 
+        rep(0.8);
         shiftOffsets(moov, mb.start, mb.size);
 
         // layout: every box except moov (original order), then the subtitle data (mdat), then the new moov
