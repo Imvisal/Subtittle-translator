@@ -73,7 +73,8 @@ async function newItems() {
     const [nflat, gflat, rflat] = await redis([["HGETALL", "aq:new"], ["HGETALL", "aq:gap"], ["HGETALL", "rdy:idx"]]);
     const gst = {}, have = {}, now = Date.now(), out = [];
     for (let i = 0; gflat && i < gflat.length; i += 2) { gst[gflat[i]] = parse(gflat[i + 1]) || {}; }
-    for (let i = 0; rflat && i < rflat.length; i += 2) { const m = parse(rflat[i + 1]); if (m) { have[rflat[i]] = new Set(Object.keys(m.eps || {})); } }
+    const meta = {};
+    for (let i = 0; rflat && i < rflat.length; i += 2) { const m = parse(rflat[i + 1]); if (m) { have[rflat[i]] = new Set(Object.keys(m.eps || {})); meta[rflat[i]] = m; } }
     for (let i = 0; nflat && i < nflat.length; i += 2) {
         const it = parse(nflat[i + 1]); if (!it || !imdbOk(nflat[i])) { continue; }
         const h = have[nflat[i]] || new Set(), st = gst[nflat[i]] || {};
@@ -82,7 +83,8 @@ async function newItems() {
             const tr = st.tries && st.tries[p[0] + "x" + p[1]];
             return !(tr && (tr.n >= GAP_MAX_TRIES || now - tr.at < GAP_RETRY_DAYS * 864e5));
         });
-        out.push({ imdb: nflat[i], title: it.title, year: it.year, poster: it.poster || "", at: it.at || 0, all: (it.eps || []).filter(p => !h.has(p[0] + "x" + p[1])).length, eps: eps.slice(0, 60) });
+        const mm = meta[nflat[i]] || {};
+        out.push({ imdb: nflat[i], title: it.title || mm.t || mm.title || "", year: it.year || mm.y || "", poster: it.poster || mm.p || "", at: it.at || 0, all: (it.eps || []).filter(p => !h.has(p[0] + "x" + p[1])).length, eps: eps.slice(0, 60) });
     }
     return out.sort((a, c) => (c.at || 0) - (a.at || 0));
 }
@@ -118,7 +120,7 @@ async function scanNewBatch(since) {
                             });
                         }));
                     }
-                    if (eps.length) { found++; cmds.push(["HSET", "aq:new", x.imdb, JSON.stringify({ title: x.m.title, year: x.m.year, poster: x.m.poster || "", eps: eps.sort((a, c) => a[0] - c[0] || a[1] - c[1]).slice(0, 120), at: Date.now() })]); }
+                    if (eps.length) { found++; cmds.push(["HSET", "aq:new", x.imdb, JSON.stringify({ title: x.m.t || x.m.title || "", year: x.m.y || x.m.year || "", poster: x.m.p || x.m.poster || "", eps: eps.sort((a, c) => a[0] - c[0] || a[1] - c[1]).slice(0, 120), at: Date.now() })]); }
                     else { cmds.push(["HDEL", "aq:new", x.imdb]); }
                     cmds.push(["HSET", "aq:newchk", x.imdb, String(Date.now())]);
                 } catch (e) { err = String(e && e.message || e).slice(0, 120); /* TMDB hiccup: looked at again next time */ }
@@ -565,7 +567,7 @@ module.exports = async function autoq(req, res) {
                                     miss.push([se.s, e]);
                                 });
                             }));
-                            if (miss.length) { items.push({ imdb: x.imdb, title: x.m.title, year: x.m.year, poster: x.m.poster || "", eps: miss.sort((a, c) => a[0] - c[0] || a[1] - c[1]).slice(0, 60) }); }
+                            if (miss.length) { items.push({ imdb: x.imdb, title: x.m.t || x.m.title || "", year: x.m.y || x.m.year || "", poster: x.m.p || x.m.poster || "", eps: miss.sort((a, c) => a[0] - c[0] || a[1] - c[1]).slice(0, 60) }); }
                         }
                     }
                     st.chk = now;
