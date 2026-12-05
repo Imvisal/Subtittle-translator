@@ -117,7 +117,6 @@
         var times = [];
         for (var c = 0; c < clusters.length; c++) {
             var cb = await readBytes(file, clusters[c].ds, Math.min(clusters[c].de, clusters[c].ds + 24)), t = -1;
-            var kk = kids(cb, 0, cb.length > 0 ? cb.length : 0).slice(0, 0);
             var p = 0;
             while (p < cb.length - 2) {
                 var ei = vint(cb, p, true), es2 = vint(cb, p + ei.len, false);
