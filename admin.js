@@ -1438,6 +1438,30 @@
         });
     })();
 
+    // ---- test the key(s) that write the Sinhala intros ----
+    (function () {
+        var b = document.getElementById("siPing"), out = document.getElementById("siPingOut");
+        if (!b || !out) { return; }
+        b.addEventListener("click", function () {
+            b.disabled = true; out.textContent = "Testing (up to 12 seconds)...";
+            fetch("/api/stats?ready=introping", { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" }, body: "{}" })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (!d || d.error) { throw new Error((d && d.error) || "failed"); }
+                    var lines = [];
+                    if (!d.results.length) { lines.push("No Gemini key is set at all (GEMINI_SUMMARY_KEY or GEMINI_API_KEY)."); }
+                    else if (!d.hasSummaryKey) { lines.push("GEMINI_SUMMARY_KEY is not set in Vercel (or the site was not redeployed after adding it), so the last translation key is used."); }
+                    d.results.forEach(function (x) {
+                        lines.push((x.ok ? "OK    " : "FAIL  ") + x.label + " (" + x.tail + ") - " + (x.status || "no answer") + ", " + (x.ms || 0) + " ms" + (x.ok ? ': "' + x.sample + '"' : " - " + (x.note || "")));
+                    });
+                    lines.push("Cloudflare backup writer: " + (d.cloudflare ? "on" : "off"));
+                    out.textContent = lines.join("\n");
+                })
+                .catch(function (e) { out.textContent = "Test failed: " + e.message; })
+                .then(function () { b.disabled = false; });
+        });
+    })();
+
     // ---- film pages from the library (backfill, a few films per call) ----
     (function () {
         var go = document.getElementById("fpGo"), out = document.getElementById("fpOut");

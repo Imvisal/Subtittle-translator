@@ -208,7 +208,7 @@ async function sinhalaSummary(title, year, type, overview, bulk) {
                 const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
                     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
                     body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 400 } }),
-                    signal: AbortSignal.timeout(bulk ? 5000 : 6000)
+                    signal: AbortSignal.timeout(bulk ? 8000 : 6000)
                 });
                 if (!r.ok) { sumErr = "Gemini " + r.status + " (" + model + ")"; if (r.status === 429 || r.status === 503 || r.status === 404 || r.status === 400 || r.status === 401 || r.status === 403) { continue; } return ""; }       // a dead / limited key: try the next one (then the Cloudflare writer)
                 const j = await r.json();
@@ -381,6 +381,43 @@ async function backfill(req, res) {
         r.forEach(x => { if (x === "created") { stats.created++; } else if (x === "exists") { stats.exists++; } else if (x === "error") { stats.errors++; } else { stats.skipped++; } });
     }
     return res.status(200).json(Object.assign({ cursor: next, done: next === "0", scanned: ids.length }, stats));
+}
+
+// Admin "Test the intro key": a real small Sinhala request to the key(s) that write the intros, with the time it took and the exact answer
+async function introPing(req, res) {
+    res.setHeader("Cache-Control", "no-store");
+    if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+    const keys = [...new Set([].concat((process.env.GEMINI_API_KEYS || "").split(","), process.env.GEMINI_API_KEY, Array.from({ length: 29 }, (_, i) => process.env["GEMINI_API_KEY_" + (i + 2)])).map(k => (k || "").trim()).filter(Boolean))];
+    const sumKey = (process.env.GEMINI_SUMMARY_KEY || "").trim();
+    const list = [];
+    if (sumKey) { list.push({ label: "GEMINI_SUMMARY_KEY", key: sumKey }); }
+    keys.slice().reverse().slice(0, 4).forEach(k => { if (k !== sumKey) { list.push({ label: keys.indexOf(k) === keys.length - 1 ? "last translation key" : "translation key", key: k }); } });
+    const prompt = "Write ONE short natural Sinhala sentence about rain. Output only the sentence.";
+    const one = async (it) => {
+        const t0 = Date.now();
+        const out = { label: it.label, tail: "..." + it.key.slice(-4) };
+        try {
+            const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent", {
+                method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": it.key },
+                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 100 } }),
+                signal: AbortSignal.timeout(12000)
+            });
+            out.ms = Date.now() - t0; out.status = r.status;
+            if (r.ok) {
+                const j = await r.json();
+                const t = String((((j.candidates || [])[0] || {}).content || {}).parts ? j.candidates[0].content.parts.map(x => x.text || "").join("") : "").trim();
+                out.ok = /[\u0D80-\u0DFF]/.test(t); out.sample = t.slice(0, 80);
+                if (!out.ok) { out.note = "answered, but no Sinhala text"; }
+            } else {
+                let m = ""; try { const j = await r.json(); m = (j.error && j.error.message) || ""; } catch (e) { /* no body */ }
+                out.ok = false; out.note = m.slice(0, 160) || ("HTTP " + r.status);
+            }
+        } catch (e) { out.ms = Date.now() - t0; out.ok = false; out.note = /abort|timeout/i.test(String(e && e.name || e)) ? "no answer within 12 s (timeout)" : "network: " + String(e && e.message || e).slice(0, 80); }
+        return out;
+    };
+    const results = await Promise.all(list.map(one));
+    let cf = false; try { cf = !!require("./_mt.js").llmEnabled(); } catch (e) { /* none */ }
+    return res.status(200).json({ results, cloudflare: cf, hasSummaryKey: !!sumKey, keys: keys.length });
 }
 
 // Sinhala story intros for the titles that are already in the list (2 per call; the admin page keeps calling until done)
@@ -688,6 +725,7 @@ module.exports = async function ready(req, res) {
 
         if (act === "backfill" && req.method === "POST") { return backfill(req, res); }
         if (act === "intros" && req.method === "POST") { return intros(req, res); }
+        if (act === "introping" && req.method === "POST") { return introPing(req, res); }
 
 
         // ---- visitors suggest an uploaded translation for the Ready list; the owner approves it in the admin panel ----
