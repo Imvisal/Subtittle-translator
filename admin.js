@@ -1420,6 +1420,7 @@
             if (running) { return; }
             running = true; go.disabled = true;
             var tot = { made: 0, had: 0, failed: 0 };
+            var tries = 0;
             function step(offset) {
                 fetch("/api/stats?ready=intros", { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" }, body: JSON.stringify({ offset: offset, redo: !!(redo && redo.checked) }) })
                     .then(function (r) { return r.json(); })
@@ -1428,10 +1429,14 @@
                         ["made", "had", "failed"].forEach(function (k) { tot[k] += d[k] || 0; }); if (d.why) { tot.why = d.why; }
                         var txt = tot.made + " made, " + tot.had + " already had one" + (tot.failed ? ", " + tot.failed + " failed (" + (tot.why || "?") + ") - press again later" : "");
                         out.textContent = (d.done ? "Done. " : "Working... " + d.next + "/" + d.total + ". ") + txt + (d.done ? "." : "");
+                        tries = 0;
                         if (d.done) { running = false; go.disabled = false; return; }
                         step(d.next);
                     })
-                    .catch(function (e) { out.textContent = "Stopped: " + e.message + ". Press again to continue."; running = false; go.disabled = false; });
+                    .catch(function (e) {
+                        if (++tries <= 3) { out.textContent = "Slow answer, trying again (" + tries + "/3)..."; setTimeout(function () { step(offset); }, 1500); return; }   // a Vercel time-out comes back as plain text, not JSON
+                        out.textContent = "Stopped: " + e.message + ". Press again to continue."; running = false; go.disabled = false;
+                    });
             }
             out.textContent = "Starting...";
             step(0);

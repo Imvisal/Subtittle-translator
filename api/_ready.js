@@ -202,7 +202,7 @@ async function sinhalaSummary(title, year, type, overview, bulk) {
     const first = (process.env.GEMINI_SUMMARY_KEY || "").trim() || keys[keys.length - 1];
     const tryKeys = bulk ? [...new Set([first].concat(keys.slice().reverse().slice(0, 4)))].filter(Boolean) : [first];
     // "-latest" always points at a live model (Google retired gemini-2.5-flash-lite for new keys: 404)
-    const models = bulk ? ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-flash-latest"] : ["gemini-flash-lite-latest", "gemini-3.1-flash-lite"];
+    const models = bulk ? ["gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"] : ["gemini-3.1-flash-lite", "gemini-flash-lite-latest"];
     for (const model of models) {
         for (const key of tryKeys) {
             try {
@@ -398,7 +398,7 @@ async function introPing(req, res) {
         const t0 = Date.now();
         const out = { label: it.label, tail: "..." + it.key.slice(-4) };
         try {
-            const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent", {
+            const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent", {
                 method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": it.key },
                 body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 100 } }),
                 signal: AbortSignal.timeout(12000)
