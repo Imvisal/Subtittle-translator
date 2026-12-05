@@ -398,7 +398,7 @@ async function introPing(req, res) {
         const t0 = Date.now();
         const out = { label: it.label, tail: "..." + it.key.slice(-4) };
         try {
-            const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent", {
+            const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent", {
                 method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": it.key },
                 body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 100 } }),
                 signal: AbortSignal.timeout(12000)
