@@ -1060,7 +1060,7 @@ if(t){var a=q(".hero-actions");if(a){var f=a.querySelector('a[href="#search"]');
         <footer>
 
             <p>
-                © 2026 SinSubz. All rights reserved.
+                © <span class="cur-year">2026</span> SinSubz. All rights reserved.
             </p>
 
             <p>
@@ -1149,6 +1149,7 @@ if(t){var a=q(".hero-actions");if(a){var f=a.querySelector('a[href="#search"]');
         <div class="tm-body" id="titleModalBody"></div>
     </div>
 </div><!--/WEBONLY-->
+<script>(function(){var y=String(new Date().getFullYear());document.querySelectorAll(".cur-year").forEach(function(e){e.textContent=y;});})();</script>
 </body>
 
 </html>
