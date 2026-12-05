@@ -113,7 +113,16 @@
         var entry = elMin(ID.TRACKENTRY, cat([elMin(ID.TRACKNUM, uintBytes(num)), elMin(0x73C5, uintBytes(uid)), elMin(0x83, new Uint8Array([17])),
             elMin(0x88, new Uint8Array([1])), elMin(0x55AA, new Uint8Array([0])), elMin(0x9C, new Uint8Array([0])), elMin(0x86, text("S_TEXT/UTF8")),
             elMin(0x22B59C, text(String(opt.lang || "sin"))), elMin(0x536E, text(String(opt.title || "Sinhala")))]));
-        var newTracks = el(ID.TRACKS, cat([tracks, entry]));
+        // the other subtitle tracks must not be "default" any more, or players keep showing them instead of the Sinhala one
+        var oldEntries = kids(tracks, 0, tracks.length).map(function (k) {
+            if (k.id !== ID.TRACKENTRY) { return tracks.slice(k.start, k.de); }
+            var ks = kids(tracks, k.ds, k.de), isSub = ks.some(function (t) { return t.id === 0x83 && tracks[t.ds] === 17; });
+            if (!isSub) { return tracks.slice(k.start, k.de); }
+            var keepParts = ks.filter(function (t) { return t.id !== 0x88; }).map(function (t) { return tracks.slice(t.start, t.de); });
+            keepParts.push(elMin(0x88, new Uint8Array([0])));
+            return el(ID.TRACKENTRY, cat(keepParts));
+        });
+        var newTracks = el(ID.TRACKS, cat(oldEntries.concat([entry])));
 
         // ---- cluster times (first child of each cluster is its Timecode) ----
         var times = [];

@@ -180,6 +180,13 @@
         var newId = maxId + 1;
 
         rep(0.8);
+        // other subtitle tracks are switched to "not enabled" so players select the Sinhala one by default
+        kids.filter(function (c) { return c.type === "trak"; }).forEach(function (t) {
+            var mdia = find(moov, t, "mdia"), hd = mdia && find(moov, mdia, "hdlr"), tk = find(moov, t, "tkhd");
+            if (!hd || !tk) { return; }
+            var ht = String.fromCharCode(moov[hd.start + 16], moov[hd.start + 17], moov[hd.start + 18], moov[hd.start + 19]);
+            if (ht === "sbtl" || ht === "subt" || ht === "text" || ht === "clcp") { moov[tk.start + 11] &= 0xFE; }
+        });
         shiftOffsets(moov, mb.start, mb.size);
 
         // layout: every box except moov (original order), then the subtitle data (mdat), then the new moov
