@@ -94,7 +94,7 @@
             <div class="mg-log" id="mgLog" hidden></div>
         </div>
 
-        <p><small>MP4, M4V and MOV videos are merged without loading them into memory, so large files work, also on a phone. Other formats (for example MKV) are merged with a slower method that keeps the new file in memory, so they must be smaller than about 1.8 GB (the Windows app has no such limit). MP4 gives an .mp4, everything else gives an .mkv.</small></p>
+        <p><small>MP4, M4V, MOV and MKV videos are merged without loading them into memory, so large files work, also on a phone. Other formats (and any file the quick method cannot read) use a slower method that keeps the new file in memory, so they must be smaller than about 1.8 GB (the Windows app has no such limit). MP4 gives an .mp4, everything else gives an .mkv.</small></p>
 
     </article>
 
@@ -112,6 +112,7 @@
 </main>
 <script src="/web-account.js" defer></script>
 <script src="mp4mux.js"></script>
+<script src="mkvmux.js"></script>
 <script src="merge.js"></script>
 </body>
 

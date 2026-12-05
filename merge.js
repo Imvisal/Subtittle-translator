@@ -17,8 +17,8 @@
         video = null; $("mgDone").hidden = true;
         if (!f) { $("mgVideoName").textContent = "No video chosen"; refresh(); return; }
         $("mgVideoName").textContent = f.name + " (" + (f.size / 1048576).toFixed(0) + " MB)";
-        var e1 = ext(f.name), isMp4 = e1 === "mp4" || e1 === "m4v" || e1 === "mov";
-        if (f.size > MAX && !(isMp4 && window.SinMp4)) { msg("This video is too big to merge in the browser (limit about 1.8 GB). Use the Windows app instead.", true); refresh(); return; }
+        var e1 = ext(f.name), isMp4 = e1 === "mp4" || e1 === "m4v" || e1 === "mov", isMkv = e1 === "mkv" || e1 === "webm";
+        if (f.size > MAX && !((isMp4 && window.SinMp4) || (isMkv && window.SinMkv))) { msg("This video is too big to merge in the browser (limit about 1.8 GB). Use the Windows app instead.", true); refresh(); return; }
         msg(""); video = f; refresh(); if (mode === "en") { enDetect(f); } else if (!picked) { autoDetect(f); }
     });
 
@@ -342,22 +342,24 @@
         var mounted = false, f = null;
         var e0 = ext(video.name);
         var mp4 = e0 === "mp4" || e0 === "m4v" || e0 === "mov";
-        // MP4: add the subtitle track by editing only the small index (moov); the video is never loaded into memory
-        if (mp4 && window.SinMp4) {
+        // MP4 / MKV: add the subtitle track by rewriting only the small index parts; the video is never loaded into memory
+        var mkv = e0 === "mkv" || e0 === "webm";
+        var quick = mp4 ? window.SinMp4 : (mkv ? window.SinMkv : null);
+        if (quick) {
             try {
                 msg("Merging...");
                 $("mgBar").style.width = "30%";
-                var fast = await window.SinMp4.merge(video, srtText, trackOpt());
+                var fast = await quick.merge(video, srtText, trackOpt());
                 var baseName = video.name.replace(/\.[^.]+$/, "");
                 urlOut = URL.createObjectURL(fast);
-                var la = $("mgLink"); la.href = urlOut; la.download = baseName + ".SinSubz.mp4";
+                var la = $("mgLink"); la.href = urlOut; la.download = baseName + ".SinSubz." + (mp4 ? "mp4" : "mkv");
                 $("mgBar").style.width = "100%";
                 $("mgDone").hidden = false;
                 msg("Done. Save the new video; your original file was not changed.");
                 busy = false; $("mgCancel").hidden = true; refresh();
                 return;
             } catch (e) {
-                if (video.size > MAX) { msg("This MP4 could not be merged here (" + String(e && e.message || e) + "). Use the Windows app.", true); busy = false; $("mgCancel").hidden = true; refresh(); return; }
+                if (video.size > MAX) { msg("This video could not be merged here (" + String(e && e.message || e) + "). Use the Windows app.", true); busy = false; $("mgCancel").hidden = true; refresh(); return; }
                 $("mgBar").style.width = "0%";           // not a plain MP4: use the ffmpeg method below
             }
         }
