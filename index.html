@@ -1149,7 +1149,7 @@ if(t){var a=q(".hero-actions");if(a){var f=a.querySelector('a[href="#search"]');
         <div class="tm-body" id="titleModalBody"></div>
     </div>
 </div><!--/WEBONLY-->
-<script>(function(){var y=String(new Date().getFullYear());document.querySelectorAll(".cur-year").forEach(function(e){e.textContent=y;});})();</script>
+<script>(function(){function set(y){document.querySelectorAll(".cur-year").forEach(function(e){e.textContent=String(Math.max(2026,y));});}set(new Date().getFullYear());try{if(/^https?:/.test(location.protocol)){fetch("/favicon.svg",{method:"HEAD",cache:"no-store"}).then(function(r){var d=new Date(r.headers.get("date"));if(!isNaN(d)){set(d.getUTCFullYear());}}).catch(function(){});}}catch(e){}})();</script>
 </body>
 
 </html>

@@ -179,6 +179,6 @@
 
 </div>
 <!--WEBONLY--><script src="footer.js" defer></script><!--/WEBONLY-->
-<script>(function(){var y=String(new Date().getFullYear());document.querySelectorAll(".cur-year").forEach(function(e){e.textContent=y;});})();</script>
+<script>(function(){function set(y){document.querySelectorAll(".cur-year").forEach(function(e){e.textContent=String(Math.max(2026,y));});}set(new Date().getFullYear());try{if(/^https?:/.test(location.protocol)){fetch("/favicon.svg",{method:"HEAD",cache:"no-store"}).then(function(r){var d=new Date(r.headers.get("date"));if(!isNaN(d)){set(d.getUTCFullYear());}}).catch(function(){});}}catch(e){}})();</script>
 </body>
 </html>
