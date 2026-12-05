@@ -160,6 +160,32 @@ function call(method, url, { headers = {}, body } = {}) {
         const cd = await aq("GET", "candidates&kind=movie");
         ok(cd.code === 200 && cd.body.items.length > 0 && cd.body.items.every(x => x.imdb === "tt5550101" || x.imdb === "tt5550201"), "autoq candidates: films without a SubDL subtitle are dropped (new and old)");
         ok(cd.body.items.some(x => x.group === "new") && cd.body.items.some(x => x.group === "old"), "autoq candidates: both the new and the old group are checked");
+        // New episodes & seasons: Alpha has 1x1 in the Ready store; TMDB (mock) says S1 has 3 aired episodes and S2 has 2
+        {
+            const f0 = global.fetch; process.env.TMDB_API_KEY = "t";
+            const ep = (a, b) => { const o = []; for (let i = a; i <= b; i++) { o.push({ episode_number: i, air_date: "2020-01-0" + i }); } return o; };
+            global.fetch = async (u, o) => {
+                const x = String(u);
+                if (x.includes("api.themoviedb.org/3/find/")) { return { ok: true, status: 200, json: async () => ({ tv_results: [{ id: 77 }] }) }; }
+                if (x.includes("/tv/77/season/1")) { return { ok: true, status: 200, json: async () => ({ episodes: ep(1, 3) }) }; }
+                if (x.includes("/tv/77/season/2")) { return { ok: true, status: 200, json: async () => ({ episodes: ep(1, 2) }) }; }
+                if (x.includes("/tv/77")) { return { ok: true, status: 200, json: async () => ({ seasons: [{ season_number: 1, episode_count: 3, air_date: "2020-01-01" }, { season_number: 2, episode_count: 2, air_date: "2020-02-01" }, { season_number: 3, episode_count: 5, air_date: "2999-01-01" }] }) }; }
+                return f0(u, o);
+            };
+            const sc = await aq("GET", "newscan&since=" + Date.now());
+            const nw = (sc.body.items || []).find(x => x.imdb === "tt1111111");
+            ok(sc.code === 200 && nw && nw.eps.length >= 3 && nw.eps.some(p => p[0] === 2 && p[1] === 1) && !nw.eps.some(p => p[0] === 1 && p[1] === 1), "autoq newscan: finds aired episodes after the last one we have (a new season too), not future seasons");
+            ok(!nw.eps.some(p => p[0] === 3), "autoq newscan: an unaired season is ignored");
+            const nl = await aq("GET", "newlist");
+            ok(nl.code === 200 && nl.body.items.some(x => x.imdb === "tt1111111"), "autoq newlist: the found series is listed");
+            const gp = await aq("GET", "gaps&series=2");
+            ok(gp.code === 200 && gp.body.items[0] && gp.body.items[0].imdb === "tt1111111" && gp.body.items[0].eps.some(p => p[0] === 2), "autoq gaps: the new-episodes list comes first");
+            await require("../api/_google").redis([["SET", "aq:gapnew", "1"]]);
+            const go = await aq("GET", "gaps&series=2");
+            ok(go.body.items.length === 1 && go.body.dbg && go.body.dbg.newOnly, "autoq gaps: Run new list works only that list");
+            await require("../api/_google").redis([["DEL", "aq:gapnew"]]);
+            global.fetch = f0;
+        }
         global.fetch = prevF;
         await call("POST", "/api/stats?ready=del", { headers: AKH, body: { imdb: "tt1111111" } });     // leave the Ready store as it was
     }

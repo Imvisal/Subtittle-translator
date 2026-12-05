@@ -281,6 +281,14 @@
             </details>
         </div>
         <div class="card">
+            <h2>New episodes &amp; seasons <span id="nwCount" class="tag"></span></h2>
+            <p class="muted" style="margin:0 0 10px">Series that are already Ready on the site and now have aired episodes (or a whole new season) after the last one we have. "Search" checks them all with TMDB. "Fill gaps now" translates this list first, "Run new list" translates only this list.</p>
+            <button class="btn" id="nwSearch" type="button">Search for new episodes</button>
+            <button class="btn" id="nwRun" type="button" title="Translates only the episodes in this list (needs a subtitle on SubDL)">Run new list</button>
+            <div class="muted" id="nwMsg" style="margin:8px 0"></div>
+            <div id="nwList"></div>
+        </div>
+        <div class="card">
             <h2>Series &amp; film list <span id="aqCount" class="tag"></span></h2>
             <p class="muted" style="margin:0 0 10px">The runner works this list from the top: the first series until all its episodes are translated (it continues the next day from where it stopped), then the next one. Every Sunday up to 10 new series without a Sinhala subtitle are added at the bottom (what visitors translated / searched first, then new releases, then random good series). <span id="aqLast"></span></p>
             <div class="row" style="gap:8px;margin:0 0 10px;flex-wrap:wrap">

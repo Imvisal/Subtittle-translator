@@ -86,7 +86,7 @@ module.exports = async function runnerCron(req, res) {
             return res.status(200).json({ ok: true, run: { id: best.id, name: best.name, status: best.status, conclusion: best.conclusion, started: best.run_started_at || best.created_at, url: best.html_url }, steps, text });
         }
         if (act === "stop") {
-            try { await g.redis([["SET", "aq:stop", "1", "EX", "7200"], ["DEL", "aq:manual"]]); } catch (e) { /* the cancel below still works */ }
+            try { await g.redis([["SET", "aq:stop", "1", "EX", "7200"], ["DEL", "aq:manual", "aq:gapnew"]]); } catch (e) { /* the cancel below still works */ }
             const runs = await active();
             for (const r of runs) { await gh("/actions/runs/" + r.id + "/cancel", { method: "POST" }).catch(() => null); }
             return res.status(200).json({ ok: true, stopped: runs.length });
@@ -100,7 +100,15 @@ module.exports = async function runnerCron(req, res) {
         }
         if (act === "startgaps") {
             if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going" }); }
-            try { await g.redis([["DEL", "aq:stop", "aq:only"], ["SET", "aq:manual", "1", "EX", "5700"]]); } catch (e) { /* ignore */ }
+            try { await g.redis([["DEL", "aq:stop", "aq:only", "aq:gapnew"], ["SET", "aq:manual", "1", "EX", "5700"]]); } catch (e) { /* ignore */ }
+            const r = await gh("/actions/workflows/auto-gaps.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
+            if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-gaps.yml is not in the runner repo yet" : "GitHub answered " + r.status }); }
+            return res.status(200).json({ ok: true, started: true });
+        }
+        if (act === "startnew") {
+            // "Run new list": the gap filler, but it only works the New episodes & seasons list (aq:gapnew is read by ?autoq=gaps)
+            if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going" }); }
+            try { await g.redis([["DEL", "aq:stop", "aq:only"], ["SET", "aq:manual", "1", "EX", "5700"], ["SET", "aq:gapnew", "1", "EX", "5700"]]); } catch (e) { /* ignore */ }
             const r = await gh("/actions/workflows/auto-gaps.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
             if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-gaps.yml is not in the runner repo yet" : "GitHub answered " + r.status }); }
             return res.status(200).json({ ok: true, started: true });

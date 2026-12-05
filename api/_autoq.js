@@ -15,6 +15,8 @@
    POST ?autoq=unskip  { imdb? }        -> clears the "no English subtitle" marks (all series, or one)
    POST ?autoq=drop    { imdb }         -> remove a series / film from the list
    GET  ?autoq=gaps&series=6            -> { items: [ { imdb, title, year, poster, eps: [[s,e],...] } ], checked, left }  (episodes of series that are Ready but have holes; call again while left > 0)
+   GET  ?autoq=newscan[&since=ms]       -> looks at up to 8 Ready series for episodes / seasons newer than the last one we have; call again while left > 0
+   GET  ?autoq=newlist                  -> { items } the New episodes & seasons list (also fed to ?autoq=gaps first)
    POST ?autoq=gapmark { imdb, eps }    -> one more failed try for those episodes (no English subtitle yet)
    POST ?autoq=dropdone                 -> remove everything that is completely translated
    (items have type "tv" (default) or "movie"; a film is one job, key 0x0)
@@ -63,6 +65,26 @@ async function readyEpisodes() {
         if (m) { map[flat[i]] = new Set(Object.keys(m.eps || {})); }
     }
     return map;
+}
+
+// "New episodes & seasons": Ready series that now have aired episodes AFTER the last one we have (a new episode or a whole new season).
+// Stored in aq:new (imdb -> { title, year, poster, eps:[[s,e]], at }); the scan is the admin button, the list feeds "Fill gaps now" and its own Run button.
+async function newItems() {
+    const [nflat, gflat, rflat] = await redis([["HGETALL", "aq:new"], ["HGETALL", "aq:gap"], ["HGETALL", "rdy:idx"]]);
+    const gst = {}, have = {}, now = Date.now(), out = [];
+    for (let i = 0; gflat && i < gflat.length; i += 2) { gst[gflat[i]] = parse(gflat[i + 1]) || {}; }
+    for (let i = 0; rflat && i < rflat.length; i += 2) { const m = parse(rflat[i + 1]); if (m) { have[rflat[i]] = new Set(Object.keys(m.eps || {})); } }
+    for (let i = 0; nflat && i < nflat.length; i += 2) {
+        const it = parse(nflat[i + 1]); if (!it || !imdbOk(nflat[i])) { continue; }
+        const h = have[nflat[i]] || new Set(), st = gst[nflat[i]] || {};
+        const eps = (it.eps || []).filter(p => {
+            if (h.has(p[0] + "x" + p[1])) { return false; }
+            const tr = st.tries && st.tries[p[0] + "x" + p[1]];
+            return !(tr && (tr.n >= GAP_MAX_TRIES || now - tr.at < GAP_RETRY_DAYS * 864e5));
+        });
+        out.push({ imdb: nflat[i], title: it.title, year: it.year, poster: it.poster || "", at: it.at || 0, all: (it.eps || []).filter(p => !h.has(p[0] + "x" + p[1])).length, eps: eps.slice(0, 60) });
+    }
+    return out.sort((a, c) => (c.at || 0) - (a.at || 0));
 }
 
 // what is left to do for one series
@@ -450,7 +472,57 @@ module.exports = async function autoq(req, res) {
             return res.status(200).json({ ok: true, cleared: n });
         }
 
+        if (act === "newlist" && req.method === "GET") {
+            return res.status(200).json({ items: await newItems() });
+        }
+
+        if (act === "newscan" && req.method === "GET") {
+            // looks at up to 8 Ready series per call (oldest check first); call again while left > 0. since = only series not checked after that time.
+            const since = Number(q(req).since) || (Date.now() - 20 * 36e5);
+            const [flat, cflat] = await redis([["HGETALL", "rdy:idx"], ["HGETALL", "aq:newchk"]]);
+            const chk = {};
+            for (let i = 0; cflat && i < cflat.length; i += 2) { chk[cflat[i]] = Number(cflat[i + 1]) || 0; }
+            const tv = [];
+            for (let i = 0; flat && i < flat.length; i += 2) { const m = parse(flat[i + 1]); if (m && m.type === "tv" && imdbOk(flat[i]) && Object.keys(m.eps || {}).length) { tv.push({ imdb: flat[i], m }); } }
+            const due = tv.filter(x => (chk[x.imdb] || 0) < since).sort((a, c) => (chk[a.imdb] || 0) - (chk[c.imdb] || 0));
+            const batch = due.slice(0, 8), t = today(), cmds = [];
+            let err = "", found = 0;
+            await Promise.all(batch.map(async x => {
+                try {
+                    const f = await tmdb("/find/" + x.imdb + "?external_source=imdb_id");
+                    const id = f.tv_results && f.tv_results[0] ? f.tv_results[0].id : 0;
+                    const keys = Object.keys(x.m.eps || {}).map(k => k.split("x").map(Number));
+                    const maxS = Math.max.apply(null, keys.map(k => k[0]));
+                    const maxE = Math.max.apply(null, keys.filter(k => k[0] === maxS).map(k => k[1]));
+                    const have = new Set(Object.keys(x.m.eps || {}));
+                    const eps = [];
+                    if (id) {
+                        const d = await tmdb("/tv/" + id);
+                        const seasons = seasonsOf(d).filter(se => se.s >= maxS && !(se.air && se.air > t)).slice(0, 8);
+                        await Promise.all(seasons.map(async se => {
+                            const sd = await tmdb("/tv/" + id + "/season/" + se.s);
+                            (sd.episodes || []).forEach(ep => {
+                                if (!ep.air_date || ep.air_date > t) { return; }
+                                const e = ep.episode_number;
+                                if ((se.s > maxS || e > maxE) && !have.has(se.s + "x" + e)) { eps.push([se.s, e]); }
+                            });
+                        }));
+                    }
+                    if (eps.length) { found++; cmds.push(["HSET", "aq:new", x.imdb, JSON.stringify({ title: x.m.title, year: x.m.year, poster: x.m.poster || "", eps: eps.sort((a, c) => a[0] - c[0] || a[1] - c[1]).slice(0, 120), at: Date.now() })]); }
+                    else { cmds.push(["HDEL", "aq:new", x.imdb]); }
+                    cmds.push(["HSET", "aq:newchk", x.imdb, String(Date.now())]);
+                } catch (e) { err = String(e && e.message || e).slice(0, 120); /* TMDB hiccup: looked at again next time */ }
+            }));
+            if (cmds.length) { await redis(cmds); }
+            return res.status(200).json({ checked: batch.length, left: due.length - batch.length, total: tv.length, found, err, items: await newItems() });
+        }
+
         if (act === "gaps" && req.method === "GET") {
+            // the "New episodes & seasons" list comes first. When "Run new list" started this run (aq:gapnew), only that list is worked.
+            const [onlyNew] = await redis([["GET", "aq:gapnew"]]);
+            const fresh = await newItems().catch(() => []);
+            const freshJobs = fresh.filter(x => x.eps.length).map(x => ({ imdb: x.imdb, title: x.title, year: x.year, poster: x.poster, eps: x.eps }));
+            if (onlyNew) { return res.status(200).json({ items: freshJobs, checked: 0, left: 0, dbg: { newOnly: true } }); }
             // Ready series with HOLES (episodes that had no English subtitle when the series was done). Looks at a few series per call, oldest check first.
             const n = Math.min(Math.max(Number(q(req).series) || 6, 1), 8);
             const [flat, gflat] = await redis([["HGETALL", "rdy:idx"], ["HGETALL", "aq:gap"]]);
@@ -497,7 +569,14 @@ module.exports = async function autoq(req, res) {
             }));
             const cmds = batch.filter(x => gst[x.imdb].chk === now).map(x => ["HSET", "aq:gap", x.imdb, JSON.stringify(gst[x.imdb])]);
             if (cmds.length) { await redis(cmds); }
-            return res.status(200).json({ items, checked: batch.length, left: due.length - batch.length, dbg });
+            const merged = freshJobs.map(j => Object.assign({}, j));       // new episodes / seasons first, then the holes (no duplicates)
+            items.forEach(it => {
+                const m = merged.find(x => x.imdb === it.imdb);
+                if (!m) { merged.push(it); return; }
+                const seen = new Set(m.eps.map(p => p[0] + "x" + p[1]));
+                it.eps.forEach(p => { if (!seen.has(p[0] + "x" + p[1])) { m.eps.push(p); } });
+            });
+            return res.status(200).json({ items: merged, checked: batch.length, left: due.length - batch.length, dbg });
         }
 
         if (act === "gapmark" && req.method === "POST") {

@@ -620,6 +620,61 @@
         });
     })();
 
+    // ---- New episodes & seasons (Ready series with aired episodes after the last one we have) ----
+    (function () {
+        var sb = $("nwSearch"), rb = $("nwRun"), msg = $("nwMsg"), box = $("nwList");
+        if (!sb || !rb || !box) { return; }
+        var H = { "x-admin-key": KEY };
+        function ranges(eps) {      // [[2,1],[2,2],[2,3],[3,1]] -> "S02 E01-E03, S03 E01"
+            var by = {}; eps.forEach(function (p) { (by[p[0]] = by[p[0]] || []).push(p[1]); });
+            return Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).map(function (s) {
+                var l = by[s].sort(function (a, b) { return a - b; }), out = [], i = 0;
+                while (i < l.length) { var j = i; while (j + 1 < l.length && l[j + 1] === l[j] + 1) { j++; } out.push(j > i ? "E" + l[i] + "-E" + l[j] : "E" + l[i]); i = j + 1; }
+                return "S" + String(s).padStart(2, "0") + " " + out.join(", ");
+            }).join("  |  ");
+        }
+        function paint(items) {
+            box.textContent = "";
+            $("nwCount").textContent = items.length ? items.length + " series" : "";
+            if (!items.length) { box.className = "muted"; box.textContent = "Nothing new yet. Press Search."; return; }
+            box.className = "";
+            items.forEach(function (it) {
+                var row = document.createElement("div"); row.style.cssText = "display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)";
+                if (it.poster) { var im = document.createElement("img"); im.src = it.poster; im.alt = ""; im.loading = "lazy"; im.style.cssText = "width:34px;height:50px;object-fit:cover;border-radius:6px"; row.appendChild(im); }
+                var tx = document.createElement("div"); tx.style.cssText = "flex:1;min-width:0";
+                var b = document.createElement("b"); b.textContent = it.title + (it.year ? " (" + it.year + ")" : ""); tx.appendChild(b);
+                var s = document.createElement("div"); s.className = "muted"; s.style.fontSize = "13px";
+                s.textContent = (it.all || it.eps.length) + " new episode" + ((it.all || it.eps.length) === 1 ? "" : "s") + ": " + ranges(it.eps) + (it.all > it.eps.length ? " (some are waiting to be retried)" : "");
+                tx.appendChild(s); row.appendChild(tx); box.appendChild(row);
+            });
+        }
+        function load() {
+            if (!KEY) { return; }
+            fetch("/api/stats?autoq=newlist", { headers: H, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) { paint(d.items || []); }).catch(function () { msg.textContent = "Could not load the list."; });
+        }
+        sb.addEventListener("click", function () {
+            sb.disabled = true; var since = Date.now(), done = 0, total = 0, found = 0;
+            function step() {
+                fetch("/api/stats?autoq=newscan&since=" + since, { headers: H, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+                    if (!d || d.error) { throw new Error((d && d.error) || "failed"); }
+                    done += d.checked || 0; total = d.total || total; found = (d.items || []).length;
+                    paint(d.items || []);
+                    if (d.left > 0 && d.checked > 0) { msg.textContent = "Checking... " + done + " / " + total + " series, " + found + " with new episodes"; step(); return; }
+                    msg.textContent = "Done. " + total + " series checked, " + found + " with new episodes." + (d.err ? " (TMDB hiccup: " + d.err + ", press again)" : ""); sb.disabled = false;
+                }).catch(function (e) { msg.textContent = "Stopped: " + e.message + ". Press again."; sb.disabled = false; });
+            }
+            msg.textContent = "Checking..."; step();
+        });
+        rb.addEventListener("click", function () {
+            rb.disabled = true; msg.textContent = "Starting...";
+            runnerCall("startnew").then(function (d) {
+                msg.textContent = d.started ? "Started: only the episodes of this list. It takes about a minute to begin; watch the runner log above. It stops by itself after 90 minutes." : (d.error || "Could not start.");
+                setTimeout(runnerStatus, 4000);
+            }).catch(function () { msg.textContent = "Could not start."; }).then(function () { rb.disabled = false; });
+        });
+        load();
+    })();
+
     // admin: search any series and add it to the list (at the end, or first so it is worked on next)
     (function () {
         var inp = $("aqFind"), btn = $("aqFindBtn"), out = $("aqFound");
