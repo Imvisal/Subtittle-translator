@@ -47,6 +47,7 @@
     function dl(it, ep) {
         return "/api/stats?ready=get&id=" + encodeURIComponent(it.id) + "&s=" + (ep ? ep.s : 0) + "&e=" + (ep ? ep.e : 0);
     }
+    function mg(it, ep) { return "/merge.html?id=" + encodeURIComponent(it.id) + "&s=" + (ep ? ep.s : 0) + "&e=" + (ep ? ep.e : 0); }
 
     function render() {
         var grid = host.querySelector(".rd-grid");
@@ -74,13 +75,13 @@
         it.eps.forEach(function (ep) { (seasons[ep.s] = seasons[ep.s] || []).push(ep); });
         var body;
         if (it.type !== "tv") {
-            body = '<a class="rd-dl rd-dl-big" href="' + dl(it, null) + '" download>⬇ Download Sinhala Subtitle</a>';
+            body = '<a class="rd-dl rd-dl-big" href="' + dl(it, null) + '" download>⬇ Download Sinhala Subtitle</a><a class="rd-dl rd-dl-big rd-mgb" href="' + mg(it, null) + '" title="Put this subtitle inside your video file">Merge into my video</a>';
         } else {
             body = Object.keys(seasons).map(function (s) {
                 return (Object.keys(seasons).length > 1 ? '<div class="rd-season">Season ' + s + '</div>' : '') +
                     '<div class="rd-eps">' + seasons[s].map(function (ep) {
-                        return '<a class="rd-ep" href="' + dl(it, ep) + '" download title="Download S' + pad(ep.s) + 'E' + pad(ep.e) + '">' +
-                            '<b>E' + pad(ep.e) + '</b><span>⬇ Download</span></a>';
+                        return '<div class="rd-epw"><a class="rd-ep" href="' + dl(it, ep) + '" download title="Download S' + pad(ep.s) + 'E' + pad(ep.e) + '">' +
+                            '<b>E' + pad(ep.e) + '</b><span>⬇ Download</span></a><a class="rd-mg" href="' + mg(it, ep) + '" title="Merge S' + pad(ep.s) + 'E' + pad(ep.e) + ' into my video">Merge into video</a></div>';
                     }).join("") + '</div>';
             }).join("");
         }

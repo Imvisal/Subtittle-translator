@@ -57,3 +57,8 @@
 
 .rd-rate { position: absolute; right: 8px; top: 8px; padding: 3px 8px; border-radius: 8px; font-size: 11.5px; font-weight: 800; line-height: 1.2; color: #fff; background: rgba(8,10,20,.78); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 .rd-rate.is-imdb { background: #f5c518; color: #111; }
+
+.rd-epw { display: flex; flex-direction: column; gap: 5px; }
+.rd-mg { text-align: center; font-size: 11.5px; padding: 5px 6px; border-radius: 9px; text-decoration: none; color: var(--text-2, inherit); border: 1px dashed var(--line-strong); }
+.rd-mg:hover { border-color: rgba(154,152,255,.8); }
+.rd-dl-big.rd-mgb { margin-top: 9px; background: transparent; color: var(--text); border: 1px solid var(--line-strong); }
