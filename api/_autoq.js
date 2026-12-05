@@ -87,6 +87,46 @@ async function newItems() {
     return out.sort((a, c) => (c.at || 0) - (a.at || 0));
 }
 
+// one batch of the New episodes scan (also called by the daily cron). since = only series not checked after that time.
+async function scanNewBatch(since) {
+            const [flat, cflat] = await redis([["HGETALL", "rdy:idx"], ["HGETALL", "aq:newchk"]]);
+            const chk = {};
+            for (let i = 0; cflat && i < cflat.length; i += 2) { chk[cflat[i]] = Number(cflat[i + 1]) || 0; }
+            const tv = [];
+            for (let i = 0; flat && i < flat.length; i += 2) { const m = parse(flat[i + 1]); if (m && m.type === "tv" && imdbOk(flat[i]) && Object.keys(m.eps || {}).length) { tv.push({ imdb: flat[i], m }); } }
+            const due = tv.filter(x => (chk[x.imdb] || 0) < since).sort((a, c) => (chk[a.imdb] || 0) - (chk[c.imdb] || 0));
+            const batch = due.slice(0, 8), t = today(), cmds = [];
+            let err = "", found = 0;
+            await Promise.all(batch.map(async x => {
+                try {
+                    const f = await tmdb("/find/" + x.imdb + "?external_source=imdb_id");
+                    const id = f.tv_results && f.tv_results[0] ? f.tv_results[0].id : 0;
+                    const keys = Object.keys(x.m.eps || {}).map(k => k.split("x").map(Number));
+                    const maxS = Math.max.apply(null, keys.map(k => k[0]));
+                    const maxE = Math.max.apply(null, keys.filter(k => k[0] === maxS).map(k => k[1]));
+                    const have = new Set(Object.keys(x.m.eps || {}));
+                    const eps = [];
+                    if (id) {
+                        const d = await tmdb("/tv/" + id);
+                        const seasons = seasonsOf(d).filter(se => se.s >= maxS && !(se.air && se.air > t)).slice(0, 8);
+                        await Promise.all(seasons.map(async se => {
+                            const sd = await tmdb("/tv/" + id + "/season/" + se.s);
+                            (sd.episodes || []).forEach(ep => {
+                                if (!ep.air_date || ep.air_date > t) { return; }
+                                const e = ep.episode_number;
+                                if ((se.s > maxS || e > maxE) && !have.has(se.s + "x" + e)) { eps.push([se.s, e]); }
+                            });
+                        }));
+                    }
+                    if (eps.length) { found++; cmds.push(["HSET", "aq:new", x.imdb, JSON.stringify({ title: x.m.title, year: x.m.year, poster: x.m.poster || "", eps: eps.sort((a, c) => a[0] - c[0] || a[1] - c[1]).slice(0, 120), at: Date.now() })]); }
+                    else { cmds.push(["HDEL", "aq:new", x.imdb]); }
+                    cmds.push(["HSET", "aq:newchk", x.imdb, String(Date.now())]);
+                } catch (e) { err = String(e && e.message || e).slice(0, 120); /* TMDB hiccup: looked at again next time */ }
+            }));
+            if (cmds.length) { await redis(cmds); }
+    return { checked: batch.length, left: due.length - batch.length, total: tv.length, found, err };
+}
+
 // what is left to do for one series
 function progress(item, have) {
     const done = have[item.imdb] || new Set();
@@ -477,44 +517,8 @@ module.exports = async function autoq(req, res) {
         }
 
         if (act === "newscan" && req.method === "GET") {
-            // looks at up to 8 Ready series per call (oldest check first); call again while left > 0. since = only series not checked after that time.
-            const since = Number(q(req).since) || (Date.now() - 20 * 36e5);
-            const [flat, cflat] = await redis([["HGETALL", "rdy:idx"], ["HGETALL", "aq:newchk"]]);
-            const chk = {};
-            for (let i = 0; cflat && i < cflat.length; i += 2) { chk[cflat[i]] = Number(cflat[i + 1]) || 0; }
-            const tv = [];
-            for (let i = 0; flat && i < flat.length; i += 2) { const m = parse(flat[i + 1]); if (m && m.type === "tv" && imdbOk(flat[i]) && Object.keys(m.eps || {}).length) { tv.push({ imdb: flat[i], m }); } }
-            const due = tv.filter(x => (chk[x.imdb] || 0) < since).sort((a, c) => (chk[a.imdb] || 0) - (chk[c.imdb] || 0));
-            const batch = due.slice(0, 8), t = today(), cmds = [];
-            let err = "", found = 0;
-            await Promise.all(batch.map(async x => {
-                try {
-                    const f = await tmdb("/find/" + x.imdb + "?external_source=imdb_id");
-                    const id = f.tv_results && f.tv_results[0] ? f.tv_results[0].id : 0;
-                    const keys = Object.keys(x.m.eps || {}).map(k => k.split("x").map(Number));
-                    const maxS = Math.max.apply(null, keys.map(k => k[0]));
-                    const maxE = Math.max.apply(null, keys.filter(k => k[0] === maxS).map(k => k[1]));
-                    const have = new Set(Object.keys(x.m.eps || {}));
-                    const eps = [];
-                    if (id) {
-                        const d = await tmdb("/tv/" + id);
-                        const seasons = seasonsOf(d).filter(se => se.s >= maxS && !(se.air && se.air > t)).slice(0, 8);
-                        await Promise.all(seasons.map(async se => {
-                            const sd = await tmdb("/tv/" + id + "/season/" + se.s);
-                            (sd.episodes || []).forEach(ep => {
-                                if (!ep.air_date || ep.air_date > t) { return; }
-                                const e = ep.episode_number;
-                                if ((se.s > maxS || e > maxE) && !have.has(se.s + "x" + e)) { eps.push([se.s, e]); }
-                            });
-                        }));
-                    }
-                    if (eps.length) { found++; cmds.push(["HSET", "aq:new", x.imdb, JSON.stringify({ title: x.m.title, year: x.m.year, poster: x.m.poster || "", eps: eps.sort((a, c) => a[0] - c[0] || a[1] - c[1]).slice(0, 120), at: Date.now() })]); }
-                    else { cmds.push(["HDEL", "aq:new", x.imdb]); }
-                    cmds.push(["HSET", "aq:newchk", x.imdb, String(Date.now())]);
-                } catch (e) { err = String(e && e.message || e).slice(0, 120); /* TMDB hiccup: looked at again next time */ }
-            }));
-            if (cmds.length) { await redis(cmds); }
-            return res.status(200).json({ checked: batch.length, left: due.length - batch.length, total: tv.length, found, err, items: await newItems() });
+            const r = await scanNewBatch(Number(q(req).since) || (Date.now() - 20 * 36e5));
+            return res.status(200).json(Object.assign(r, { items: await newItems() }));
         }
 
         if (act === "gaps" && req.method === "GET") {
@@ -607,4 +611,15 @@ module.exports = async function autoq(req, res) {
     } catch (err) {
         return res.status(500).json({ error: "Server error" });
     }
+};
+
+// the daily cron (api/_runner-cron.js): scan some Ready series for new episodes within a time budget, and read the resulting list
+module.exports.scanNew = async function scanNew(budgetMs) {
+    const t0 = Date.now(), since = Date.now() - 20 * 36e5;
+    let left = 1, guard = 0;
+    while (left > 0 && Date.now() - t0 < budgetMs && guard++ < 12) {
+        const r = await scanNewBatch(since);
+        left = r.checked ? r.left : 0;
+    }
+    return newItems();
 };

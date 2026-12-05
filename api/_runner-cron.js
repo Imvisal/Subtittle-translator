@@ -155,6 +155,24 @@ module.exports = async function runnerCron(req, res) {
             signal: AbortSignal.timeout(8000)
         });
         if (r.status !== 204) { return res.status(502).json({ error: "GitHub answered " + r.status }); }
+        // every day: look for new episodes / seasons of Ready series (time-boxed; the 20 h rule spreads it over the two daily calls).
+        // The second call of the day (after the Gemini reset) also starts the gap filler for ONLY that list, once a day.
+        try {
+            const fresh = await require("./_autoq.js").scanNew(8000);
+            if (new Date().getUTCHours() >= 7 && fresh.some(x => x.eps.length)) {
+                const day = new Date().toISOString().slice(0, 10);
+                const first = (await g.redis([["SET", "aq:newauto", day, "NX", "EX", "86000"]]))[0];
+                let busy = false;
+                for (const st of ["in_progress", "queued"]) {
+                    const rr = await gh("/actions/workflows/auto-gaps.yml/runs?status=" + st + "&per_page=5").catch(() => null);
+                    if (rr && rr.ok) { const j = await rr.json(); if ((j.workflow_runs || []).length) { busy = true; } }
+                }
+                if (first && !busy) {
+                    await g.redis([["DEL", "aq:stop", "aq:only"], ["SET", "aq:gapnew", "1", "EX", "5400"]]);
+                    await gh("/actions/workflows/auto-gaps.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
+                }
+            }
+        } catch (e) { /* the new-episode step never blocks the normal run */ }
         return res.status(200).json({ ok: true, started: true });
     } catch (e) {
         return res.status(502).json({ error: "Could not reach GitHub" });
