@@ -201,7 +201,8 @@ async function sinhalaSummary(title, year, type, overview, bulk) {
     // admin "make all" (bulk): that key first, then up to 3 other keys, and two models, because quota may be used up
     const first = (process.env.GEMINI_SUMMARY_KEY || "").trim() || keys[keys.length - 1];
     const tryKeys = bulk ? [...new Set([first].concat(keys.slice().reverse().slice(0, 4)))].filter(Boolean) : [first];
-    const models = bulk ? ["gemini-2.5-flash-lite", "gemini-flash-lite-latest"] : ["gemini-2.5-flash-lite"];
+    // "-latest" always points at a live model (Google retired gemini-2.5-flash-lite for new keys: 404)
+    const models = bulk ? ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-flash-latest"] : ["gemini-flash-lite-latest", "gemini-3.1-flash-lite"];
     for (const model of models) {
         for (const key of tryKeys) {
             try {
