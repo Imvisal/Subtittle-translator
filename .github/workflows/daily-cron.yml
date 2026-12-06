@@ -1,0 +1,21 @@
+# Cloudflare Pages has no built-in cron, so GitHub calls the same endpoint Vercel's crons used (06:20 and 07:20 UTC).
+# Needs the repository secrets CRON_SECRET (same value as on the site) and, optionally, SITE_URL (default https://sinsubs.site).
+name: daily-cron
+on:
+  schedule:
+    - cron: "20 6 * * *"
+    - cron: "20 7 * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the site
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          url="${SITE_URL:-https://sinsubs.site}/api/stats?cron=runner"
+          code=$(curl -s -o out.txt -w "%{http_code}" -H "Authorization: Bearer $CRON_SECRET" "$url")
+          echo "HTTP $code"; head -c 600 out.txt; echo
+          test "$code" -lt 400

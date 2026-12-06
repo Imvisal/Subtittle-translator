@@ -1,0 +1,61 @@
+// Cloudflare Pages build: copies the website into dist/ (without api/, apps, scripts), shrinks the .js/.css files,
+// and writes _headers, _redirects and _routes.json from vercel.json so both hosts behave the same.
+// Cloudflare settings: Build command  node scripts/build-cf.js   |   Output directory  dist
+const fs = require("fs");
+const path = require("path");
+const cp = require("child_process");
+
+const root = path.join(__dirname, "..");
+const out = path.join(root, "dist");
+const cfg = JSON.parse(fs.readFileSync(path.join(root, "vercel.json"), "utf8"));
+
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(out, { recursive: true });
+
+const skipDir = new Set(["api", "android", "desktop", "node_modules", "scripts", "runner-workflows", "www", "functions", "cf", "dist", ".git", ".github"]);
+const skipFile = /^(package(-lock)?\.json|vercel\.json|wrangler\.toml|server\.js|capacitor\.config\.json|firestore\.rules|\.gitignore)$|\.md$/i;
+const MAX = 25 * 1024 * 1024 - 1;   // Cloudflare Pages: 25 MiB per file
+
+function copy(src, dst) {
+    fs.mkdirSync(dst, { recursive: true });
+    for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+        const s = path.join(src, e.name), d = path.join(dst, e.name);
+        if (e.isDirectory()) { if (src === root && skipDir.has(e.name)) { continue; } copy(s, d); }
+        else if (!(src === root && skipFile.test(e.name))) {
+            if (fs.statSync(s).size > MAX) { console.log("skipped (over 25 MiB, served by a Function instead): " + path.relative(root, s)); continue; }
+            fs.copyFileSync(s, d);
+        }
+    }
+}
+copy(root, out);
+
+try { cp.execFileSync("node", [path.join(__dirname, "minify.js"), out], { stdio: "inherit" }); } catch (e) { console.log("minify skipped: " + e.message); }
+
+// ---- _headers
+const KEEP_AD = /ad-box/;
+const global = (cfg.headers || []).find(h => /\(\?!ad-box/.test(h.source));
+const adRule = (cfg.headers || []).find(h => /ad-box/.test(h.source) && !/\(\?!/.test(h.source));
+let hd = "";
+const block = (pat, list, detach) => { hd += pat + "\n"; (detach || []).forEach(k => { hd += "  ! " + k + "\n"; }); list.forEach(h => { hd += "  " + h.key + ": " + h.value + "\n"; }); hd += "\n"; };
+if (global) { block("/*", global.headers); }
+if (adRule) {
+    const own = new Set(adRule.headers.map(h => h.key.toLowerCase()));
+    const gone = global ? global.headers.map(h => h.key).filter(k => !own.has(k.toLowerCase())) : [];
+    ["/ad-box.html", "/ad-box-320.html", "/ad-box-native.html"].forEach(p => block(p, adRule.headers, global ? global.headers.map(h => h.key) : []));
+}
+(cfg.headers || []).forEach(h => {
+    if (h === global || h === adRule) { return; }
+    if (h.source === "/vendor/(.*)") { block("/vendor/*", h.headers); }
+    else if (/png\|svg\|ico\|webp/.test(h.source)) { ["png", "svg", "ico", "webp"].forEach(x => block("/*." + x, h.headers)); }
+});
+fs.writeFileSync(path.join(out, "_headers"), hd);
+
+// ---- _redirects (the host-based Vercel one is not needed here)
+let rd = "";
+(cfg.redirects || []).forEach(r => { if (r.has || /\(\?!/.test(r.source)) { return; } rd += r.source + " " + r.destination + " " + (r.permanent ? 301 : 302) + "\n"; });
+fs.writeFileSync(path.join(out, "_redirects"), rd);
+
+// ---- only these paths run a Function; everything else is plain static files (free, unlimited)
+fs.writeFileSync(path.join(out, "_routes.json"), JSON.stringify({ version: 1, include: ["/api/*", "/film/*", "/tv/*", "/announcement.json", "/sitemap-titles.xml", "/vendor/ffmpeg/ffmpeg-core.wasm"], exclude: [] }, null, 2));
+
+console.log("build-cf: dist/ ready (" + fs.readdirSync(out).length + " entries)");

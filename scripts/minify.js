@@ -5,12 +5,13 @@
 const fs = require("fs");
 const path = require("path");
 
-if (!process.env.VERCEL) { console.log("minify: not on Vercel, nothing to do."); process.exit(0); }
+const target = process.argv[2] ? require("path").resolve(process.argv[2]) : "";
+if (!process.env.VERCEL && !target) { console.log("minify: not on Vercel, nothing to do."); process.exit(0); }
 
 let esbuild;
 try { esbuild = require("esbuild"); } catch (e) { console.log("minify: esbuild missing, skipping (site is served as is)."); process.exit(0); }
 
-const root = path.join(__dirname, "..");
+const root = target || path.join(__dirname, "..");
 const files = fs.readdirSync(root).filter(f => /\.(js|css)$/.test(f) && !/\.min\.(js|css)$/.test(f) && !/^(sw|firebase-messaging-sw)\.js$/.test(f));
 let before = 0, after = 0, ok = 0, skipped = [];
 for (const f of files) {
