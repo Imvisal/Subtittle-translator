@@ -1,23 +1,15 @@
-// One-off helper (run by .github/workflows/copy-env.yml): reads the Production environment variables of the Vercel project
-// and writes them to env.json for "wrangler secret bulk". Values are masked in the log; only the names are printed.
+// One-off helper (run by .github/workflows/copy-env.yml): asks the running Vercel site for its own environment variables
+// (a temporary admin-only endpoint) and writes them to env.json for "wrangler secret bulk". Values are masked in the log.
 const fs = require("fs");
-const token = process.env.VERCEL_TOKEN, project = process.env.VERCEL_PROJECT || "subtittle-translator", team = process.env.VERCEL_TEAM_ID || "";
-if (!token) { console.error("VERCEL_TOKEN is missing"); process.exit(1); }
+const site = (process.env.SITE_URL || "https://sinsubs.site").replace(/\/$/, ""), key = process.env.ADMIN_KEY;
+if (!key) { console.error("ADMIN_KEY secret is missing"); process.exit(1); }
 
 (async () => {
-    const url = "https://api.vercel.com/v9/projects/" + encodeURIComponent(project) + "/env?decrypt=true" + (team ? "&teamId=" + encodeURIComponent(team) : "");
-    const r = await fetch(url, { headers: { Authorization: "Bearer " + token } });
-    if (!r.ok) { console.error("Vercel answered HTTP " + r.status + ": " + (await r.text()).slice(0, 300)); process.exit(1); }
+    const r = await fetch(site + "/api/stats?envcopy=1", { method: "POST", headers: { "x-admin-key": key, "content-type": "application/json" }, body: "{}" });
+    if (!r.ok) { console.error("The site answered HTTP " + r.status + " (is the new Vercel deploy live, and is ADMIN_KEY right?)"); process.exit(1); }
     const j = await r.json();
-    const out = {}, empty = [], skipped = [];
-    for (const e of j.envs || []) {
-        if (!e.key || /^(VERCEL|NX_|TURBO_)/.test(e.key)) { skipped.push(e.key); continue; }
-        if (e.target && !([].concat(e.target)).includes("production")) { skipped.push(e.key); continue; }
-        if (typeof e.value !== "string" || !e.value) { empty.push(e.key + " (" + e.type + ")"); continue; }
-        console.log("::add-mask::" + e.value.split(/\r?\n/)[0]);
-        out[e.key] = e.value;
-    }
+    const out = j.vars || {};
+    Object.keys(out).forEach(k => { out[k].split(/\r?\n/).forEach(line => { if (line.length > 3) { console.log("::add-mask::" + line); } }); });
     fs.writeFileSync("env.json", JSON.stringify(out));
     console.log("Copied " + Object.keys(out).length + " variables:\n" + Object.keys(out).sort().join("\n"));
-    if (empty.length) { console.log("\nNOT readable (type sensitive/empty: add these by hand in Cloudflare):\n" + empty.sort().join("\n")); }
 })();

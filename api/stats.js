@@ -123,6 +123,15 @@ module.exports = async function handler(req, res) {
     if (/(?:^|[?&])tg=sethook(?:&|$)/.test(String(req.url || "")) && req.method === "POST") {
         return require("./_telegram.js").sethook(req, res);
     }
+    // TEMPORARY (remove after the move to Cloudflare): the owner's own variables, for the one-time copy to the new host. Admin key only.
+    if (/(?:^|[?&])envcopy=1(?:&|$)/.test(String(req.url || "")) && req.method === "POST") {
+        const A = require("./_admin.js");
+        res.setHeader("Cache-Control", "no-store");
+        if (!A.isAdmin(req)) { return res.status(401).json({ error: "Admin key needed" }); }
+        const out = {};
+        Object.keys(process.env).forEach(k => { if (!/^(VERCEL|NX_|TURBO_|AWS_|LAMBDA_|_|NODE|PATH|PWD|HOME|LANG|TZ|SHLVL|HOSTNAME|LD_|NOW_|NEXT_|npm_|PORT|TERM|USER|SHELL|OLDPWD)/i.test(k) && process.env[k]) { out[k] = process.env[k]; } });
+        return res.status(200).json({ vars: out });
+    }
     if (/(?:^|[?&])alert=1(?:&|$)/.test(String(req.url || "")) && req.method === "POST") {      // the runner reports a problem -> e-mail to the owner
         const A = require("./_admin.js");
         if (!A.isAdmin(req)) { return res.status(401).json({ error: "Admin key needed" }); }
