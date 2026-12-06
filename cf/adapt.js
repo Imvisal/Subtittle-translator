@@ -1,4 +1,4 @@
-// Runs the Vercel-style handlers (req, res) unchanged inside a Cloudflare Pages Function.
+// Runs the Vercel-style handlers (req, res) unchanged inside a Cloudflare Worker.
 // req: method, url, headers, query, body, socket.remoteAddress.  res: status/json/send/end/setHeader/getHeader/...
 function parseQuery(sp) {
     const q = {};

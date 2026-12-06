@@ -1,6 +1,6 @@
-// Cloudflare Pages build: copies the website into dist/ (without api/, apps, scripts), shrinks the .js/.css files,
-// and writes _headers, _redirects and _routes.json from vercel.json so both hosts behave the same.
-// Cloudflare settings: Build command  node scripts/build-cf.js   |   Output directory  dist
+// Cloudflare (Workers + static assets) build: copies the website into dist/ (without api/, apps, scripts), shrinks the .js/.css files,
+// and writes _headers and _redirects from vercel.json so both hosts behave the same.
+// Cloudflare settings: Build command  node scripts/build-cf.js   |   Deploy command  npx wrangler deploy
 const fs = require("fs");
 const path = require("path");
 const cp = require("child_process");
@@ -54,8 +54,5 @@ fs.writeFileSync(path.join(out, "_headers"), hd);
 let rd = "";
 (cfg.redirects || []).forEach(r => { if (r.has || /\(\?!/.test(r.source)) { return; } rd += r.source + " " + r.destination + " " + (r.permanent ? 301 : 302) + "\n"; });
 fs.writeFileSync(path.join(out, "_redirects"), rd);
-
-// ---- only these paths run a Function; everything else is plain static files (free, unlimited)
-fs.writeFileSync(path.join(out, "_routes.json"), JSON.stringify({ version: 1, include: ["/api/*", "/film/*", "/tv/*", "/announcement.json", "/sitemap-titles.xml", "/vendor/ffmpeg/ffmpeg-core.wasm"], exclude: [] }, null, 2));
 
 console.log("build-cf: dist/ ready (" + fs.readdirSync(out).length + " entries)");

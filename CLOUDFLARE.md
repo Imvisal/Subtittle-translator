@@ -1,21 +1,21 @@
-# Cloudflare Pages (SinSubz)
+# Cloudflare Workers (SinSubz)
 
-The same code runs on Vercel and on Cloudflare Pages. `functions/` (+ `cf/adapt.js`) runs the `api/*.js` handlers unchanged,
-`scripts/build-cf.js` builds the static site into `dist/` and writes `_headers`, `_redirects`, `_routes.json` from `vercel.json`.
+The same code runs on Vercel and on Cloudflare Workers (with static assets). `cf/worker.js` (+ `cf/adapt.js`) runs the `api/*.js`
+handlers unchanged, `scripts/build-cf.js` builds the static site into `dist/` and writes `_headers` and `_redirects` from `vercel.json`.
+New API files in `api/` must be added to the import list in `cf/worker.js`.
 
 ## Set up (once)
-1. Cloudflare dashboard -> Workers & Pages -> Create -> Pages -> Connect to Git -> this repository.
-2. Build command: `node scripts/build-cf.js`   Build output directory: `dist`   (no framework)
-3. Settings -> Variables and Secrets: add the variables below (same values as Vercel). Settings -> Runtime -> Compatibility flags: `nodejs_compat` (also in wrangler.toml).
-4. Custom domain: Pages project -> Custom domains -> `sinsubs.site` (and `www`).
+1. Cloudflare dashboard -> Workers & Pages -> Create application -> From Git repository -> this repository.
+2. Project name `sinsubz`, Build command `node scripts/build-cf.js`, Deploy command `npx wrangler deploy` (wrangler.toml is read from the repo).
+3. Settings -> Variables and Secrets: add the variables below (same values as Vercel).
+4. Settings -> Domains & Routes: add `sinsubs.site` and `www.sinsubs.site` as Custom domains.
 5. GitHub repo -> Settings -> Secrets -> Actions: `CRON_SECRET` (same value as the site), optional `SITE_URL`. The `daily-cron` workflow replaces the two Vercel crons.
 
 ## Limits to know
-- Free plan: 100,000 Function requests a day, 10 ms CPU per request, 50 subrequests per request. Static files are free and unlimited.
-  Only `/api/*`, `/film/*`, `/tv/*`, `/announcement.json`, `/sitemap-titles.xml` run Functions (see `_routes.json`).
+- Free plan: 100,000 Worker requests a day, 10 ms CPU per request, 50 subrequests per request. Static files are free and unlimited.
+  Only `/api/*`, `/film/*`, `/tv/*`, `/announcement.json`, `/sitemap-titles.xml` run the Worker (`run_worker_first` in wrangler.toml).
   If the dashboard shows "Exceeded CPU" (error 1102) the Workers Paid plan ($5/month) removes the 10 ms limit.
-- Pages serves `/page.html` as `/page` (308). Old links still work.
-- `ffmpeg-core.wasm` (31 MB) is over the 25 MB file limit, so `functions/vendor/ffmpeg/ffmpeg-core.wasm.js` serves it from jsDelivr.
+- `ffmpeg-core.wasm` (31 MB) is over the 25 MB asset limit, so the Worker serves it from jsDelivr.
 
 ## Environment variables used by the API
 - `ADMIN_KEY`

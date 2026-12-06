@@ -1,4 +1,11 @@
 name = "sinsubz"
-pages_build_output_dir = "dist"
+main = "cf/worker.js"
 compatibility_date = "2025-06-01"
 compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "none"
+# only these paths run the Worker; everything else is served straight from the static files (free, unlimited)
+run_worker_first = ["/api/*", "/film/*", "/tv/*", "/announcement.json", "/sitemap-titles.xml", "/vendor/ffmpeg/ffmpeg-core.wasm"]
