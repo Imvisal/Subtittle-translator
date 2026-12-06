@@ -3860,8 +3860,13 @@ function stripCreditCues(subs) {
     const drop = new Set();
     for (let i = 0; i < list.length; i++) {
         const edge = i < 3 || i >= lastIdx - 5;
-        if (!edge) { continue; }
         const t = String((list[i] && list[i].text) || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        if (!edge) {
+            // an advert cue in the MIDDLE of the film ("Subtitles | www.movieddl.me", often shown for 30 s): short, with a web address
+            const ad = t.length <= 70 && !/[,!?]/.test(t) && (/\bwww\.[a-z0-9-]+\.[a-z]{2,}/i.test(t) || (/\b[a-z0-9-]+\.(com|net|org|me|to|cc|xyz|site|io)\b/i.test(t) && /(subtitles?|subs\b|sync|ddl|download|torrent|yts|yify|movies?\b|\|)/i.test(t)));
+            if (ad) { drop.add(i); }
+            continue;
+        }
         if (KEY.test(t)) { drop.add(i); }
     }
     // after the keyword lines, bare names at the very end ("João Felipe da Costa") are credits too: 2-4 capitalised words, no punctuation,
