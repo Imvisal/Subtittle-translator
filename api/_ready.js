@@ -588,7 +588,7 @@ module.exports = async function ready(req, res) {
         if (!hasRedis()) { return res.status(act === "list" ? 200 : 503).json(act === "list" ? { items: [] } : { error: "Database not connected" }); }
 
         if (act === "list" && req.method === "GET") {
-            res.setHeader("Cache-Control", "public, s-maxage=20, stale-while-revalidate=40");       // short: a title removed in Admin must not stay "ready" in the search for minutes
+            res.setHeader("Cache-Control", "public, s-maxage=120, stale-while-revalidate=600");      // a title removed in Admin leaves the "ready" list within ~2 minutes; the long cache saves a lot of server CPU
             const [flat, rtFlat] = await redis([["HGETALL", "rdy:idx"], ["HGETALL", "rdy:rt"]]);
             const rt = {};
             for (let i = 0; rtFlat && i < rtFlat.length; i += 2) { rt[rtFlat[i]] = rtFlat[i + 1]; }      // imdb id -> "i:8.1" (IMDb) or "t:7.8" (TMDB)

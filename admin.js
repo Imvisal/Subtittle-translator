@@ -558,7 +558,7 @@
         }
         box.addEventListener("toggle", function () {
             clearInterval(timer);
-            if (box.open) { load(); timer = setInterval(load, 8000); }
+            if (box.open) { load(); timer = setInterval(function () { if (!document.hidden) { load(); } }, 15000); }
         });
     })();
     function runnerStatus() {
