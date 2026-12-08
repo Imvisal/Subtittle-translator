@@ -44,6 +44,16 @@
         }).catch(function () { return ""; });
     }
 
+    // Turnstile check for email sign-in / sign-up: resolves true when passed (or when no keys are set up)
+    window.__sinsubzHuman = function () {
+        return getCfg().then(function (c) {
+            if (!c.ts) { return true; }
+            return captcha(c.ts).then(function (t) {
+                return fetch("/api/stats?ready=tsverify", { headers: { "x-turnstile": t } }).then(function (r) { return r.ok; });
+            });
+        }).catch(function () { return false; });
+    };
+
     window.__sinsubzGetReady = function (url) {
         return tokenNow().then(function (tk) {
             if (tk) { return fetch(url, { headers: { Authorization: "Bearer " + tk } }); }

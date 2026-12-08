@@ -577,7 +577,7 @@ function pageHtml(d) {
         '<body class="tp-page"><header class="tp-hdr"><a class="tp-brand" href="/" aria-label="SinSubz home"><img src="/logo-128.png?v=1133" alt="" width="34" height="34"><b>Sin<span>Subz</span></b></a><nav class="tp-hnav" aria-label="Main"><a href="/movies.html"><i class="fa-solid fa-film" aria-hidden="true"></i><span>Movies</span></a><a href="/tv.html"><i class="fa-solid fa-tv" aria-hidden="true"></i><span>TV Series</span></a><a href="/anime.html"><i class="fa-solid fa-dragon" aria-hidden="true"></i><span>Anime</span></a><a href="/contact.html"><i class="fa-solid fa-envelope" aria-hidden="true"></i><span>Contact</span></a></nav><button id="themeToggle" class="theme-toggle tp-tt" type="button" aria-label="Toggle theme"><span class="theme-sun"><i class="fa-solid fa-sun"></i></span><span class="theme-moon"><i class="fa-solid fa-moon"></i></span></button><div class="web-acct" id="webAcct"></div></header><div class="tp-wrap"><nav class="tp-crumb" aria-label="Breadcrumb"><a href="/">SinSubz</a> › <a href="/#readyTitles">' + crumbName + '</a> › <span>' + esc(d.title) + '</span></nav><div id="tp"><noscript>' + noscript + "</noscript></div>" + seoBlock + moreHtml +
         '<section class="comments-section tp-comments" id="comments"><div class="cm-wrap" id="commentsRoot" hidden data-imdb="' + esc(d.id) + '" data-film="' + esc(d.title) + '"></div></section>' +
         '<p class="tp-foot">Subtitles made by SinSubz. Only the subtitle is provided, not the video.</p></div>' +
-        '<script type="application/json" id="tp-data">' + seed + '</script><script src="/anon-dl.js?v=1"></script><script src="/title.js?v=11"></script><script src="/web-account.js" defer></script><script src="/footer.js" defer></script><script src="/comments.js" defer></script><script src="/aads.js" defer></script><script src="/ad300.js" defer></script><script src="/popunder.js?v=3" defer></script><script src="/push.js" defer></script></body></html>';
+        '<script type="application/json" id="tp-data">' + seed + '</script><script src="/anon-dl.js?v=2"></script><script src="/title.js?v=11"></script><script src="/web-account.js" defer></script><script src="/footer.js" defer></script><script src="/comments.js" defer></script><script src="/aads.js" defer></script><script src="/ad300.js" defer></script><script src="/popunder.js?v=3" defer></script><script src="/push.js" defer></script></body></html>';
 }
 
 function isAdmin(req) { return require("./_admin.js").isAdmin(req); }
@@ -673,6 +673,18 @@ module.exports = async function ready(req, res) {
             res.setHeader("Cache-Control", "public, s-maxage=3600");
             return res.status(200).send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
                 list.map(m => "<url><loc>" + esc(pageUrl(m)) + "</loc><lastmod>" + new Date(Math.max(0, ...Object.values(m.eps || {}).map(x => x.ts || 0)) || Date.now()).toISOString().slice(0, 10) + "</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>").join("") + "</urlset>");
+        }
+
+        if (act === "tsverify" && req.method === "GET") {
+            res.setHeader("Cache-Control", "no-store");
+            if (!process.env.TURNSTILE_SECRET) { return res.status(200).json({ ok: true }); }
+            const tt = String((req.headers && req.headers["x-turnstile"]) || "");
+            const ip = String((req.headers && (req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"])) || "x").split(",")[0].trim();
+            try {
+                const vr = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ secret: process.env.TURNSTILE_SECRET, response: tt, remoteip: ip }).toString(), signal: AbortSignal.timeout(5000) });
+                if (tt && ((await vr.json()) || {}).success) { return res.status(200).json({ ok: true }); }
+            } catch (x) { /* fall through */ }
+            return res.status(403).json({ error: "Captcha check failed" });
         }
 
         if (act === "cfg" && req.method === "GET") {
