@@ -92,15 +92,8 @@
     var fetchTok = 0;
     function fetchReady(item, s, e) {
         var tk0 = ++fetchTok;
-        // wait until the sign-in state is known (web-account.js loads after this script), then read the token
-        Promise.resolve(window.__sinsubzAuthReady ? window.__sinsubzAuthReady() : null).catch(function () { /* go on */ }).then(function () {
-            return window.__sinsubzIdToken ? window.__sinsubzIdToken() : "";
-        }).catch(function () { return ""; }).then(function (tk) {
-            if (tk) { return tk; }
-            return Promise.resolve(window.__sinsubzSignIn ? window.__sinsubzSignIn() : null).catch(function () { /* closed */ }).then(function () { return window.__sinsubzIdToken ? window.__sinsubzIdToken() : ""; });
-        }).then(function (tk) {
-            if (!tk) { throw new Error("login"); }
-            return fetch("/api/stats?ready=get&id=" + encodeURIComponent(item.id) + "&s=" + s + "&e=" + e, { headers: { Authorization: "Bearer " + tk } });
+        Promise.resolve().then(function () {
+            return window.__sinsubzGetReady("/api/stats?ready=get&id=" + encodeURIComponent(item.id) + "&s=" + s + "&e=" + e);
         }).then(function (r) {
             if (r.status === 401) { throw new Error("login"); }
             if (r.status === 404) { throw new Error("none"); }

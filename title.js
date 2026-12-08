@@ -192,10 +192,7 @@
         });
     }
     function getFile(s, e) {
-        return authToken().then(function (tk) {
-            if (!tk) { throw new Error("login"); }
-            return fetch(fileUrl(s, e), { headers: { Authorization: "Bearer " + tk } });
-        }).then(function (r) {
+        return window.__sinsubzGetReady(fileUrl(s, e)).then(function (r) {
             if (r.status === 401) { throw new Error("login"); }
             if (!r.ok) { throw new Error("x"); }
             var m = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "");
