@@ -60,11 +60,14 @@ function makeRes() {
     return { res, promise, isSent: () => sent, finish };
 }
 
-export async function run(handler, request) {
+export async function run(handler, request, ctx) {
     const req = await buildReq(request);
     const { res, promise, isSent, finish } = makeRes();
     try {
         const out = handler(req, res);
+        // Workers stop work as soon as the response is sent; Vercel handlers sometimes finish things (Telegram post, mail,
+        // counters) after res.json(), so keep the invocation alive until the handler has really finished
+        if (ctx && ctx.waitUntil) { ctx.waitUntil(Promise.resolve(out).catch(() => {})); }
         Promise.resolve(out).then(() => { if (!isSent()) { finish(res._chunks ? Buffer.concat(res._chunks) : null); } }, (e) => {
             if (!isSent()) { res.status(500).json({ error: "Server error" }); }
             console.error("handler error", e && e.stack || e);

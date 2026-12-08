@@ -28,9 +28,9 @@ function withHeaders(res, path) {
     return out;
 }
 
-function viaStats(request, query) {
+function viaStats(request, query, ctx) {
     const u = new URL(request.url); u.search = query;
-    return run(STATS.default || STATS, new Request(u, request));
+    return run(STATS.default || STATS, new Request(u, request), ctx);
 }
 
 async function wasm(request, ctx) {
@@ -54,13 +54,13 @@ export default {
         if (p.startsWith("/api/")) {
             const name = p.slice(5).replace(/\/.*$/, "");
             const h = Object.prototype.hasOwnProperty.call(HANDLERS, name) ? HANDLERS[name] : null;
-            res = h ? await run(h.default || h, request) : new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: { "content-type": "application/json" } });
+            res = h ? await run(h.default || h, request, ctx) : new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: { "content-type": "application/json" } });
         } else if (/^\/(film|tv)\/[^/]+$/.test(p)) {
-            res = await viaStats(request, "?ready=page&slug=" + encodeURIComponent(decodeURIComponent(p.split("/")[2])));
+            res = await viaStats(request, "?ready=page&slug=" + encodeURIComponent(decodeURIComponent(p.split("/")[2])), ctx);
         } else if (p === "/announcement.json") {
-            res = await viaStats(request, "?announcement=1");
+            res = await viaStats(request, "?announcement=1", ctx);
         } else if (p === "/sitemap-titles.xml") {
-            res = await viaStats(request, "?ready=sitemap");
+            res = await viaStats(request, "?ready=sitemap", ctx);
         } else if (p === "/vendor/ffmpeg/ffmpeg-core.wasm") {
             res = await wasm(request, ctx);
         } else {
