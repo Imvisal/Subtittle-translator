@@ -11,15 +11,27 @@
     {
       "source": "/vendor/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
       ]
     },
     {
       "source": "/(ad-box|ad-box-320|ad-box-native)\\.html",
       "headers": [
-        { "key": "Content-Security-Policy", "value": "default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; frame-ancestors 'self'" },
-        { "key": "Referrer-Policy", "value": "no-referrer-when-downgrade" },
-        { "key": "Cache-Control", "value": "public, max-age=300" }
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; frame-ancestors 'self'"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer-when-downgrade"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        }
       ]
     },
     {
@@ -91,7 +103,12 @@
     },
     {
       "source": "/((?!api/).*)",
-      "has": [{ "type": "host", "value": "subtittle-translator.vercel.app" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "subtittle-translator.vercel.app"
+        }
+      ],
       "destination": "https://sinsubs.site/$1",
       "permanent": true
     },
@@ -109,16 +126,6 @@
       "source": "/get/portable",
       "destination": "https://github.com/Imvisal/Subtittle-translator/releases/latest/download/SinSubz-Portable.exe",
       "permanent": false
-    }
-  ],
-  "crons": [
-    {
-      "path": "/api/stats?cron=runner",
-      "schedule": "20 6 * * *"
-    },
-    {
-      "path": "/api/stats?cron=runner",
-      "schedule": "20 7 * * *"
     }
   ]
 }
