@@ -41,7 +41,7 @@ if (global) { block("/*", global.headers); }
 if (adRule) {
     const own = new Set(adRule.headers.map(h => h.key.toLowerCase()));
     const gone = global ? global.headers.map(h => h.key).filter(k => !own.has(k.toLowerCase())) : [];
-    ["/ad-box.html", "/ad-box-320.html", "/ad-box-native.html"].forEach(p => block(p, adRule.headers, global ? global.headers.map(h => h.key) : []));
+    ["/ad-box.html", "/ad-box-320.html", "/ad-box-native.html", "/ad-box", "/ad-box-320", "/ad-box-native"].forEach(p => block(p, adRule.headers, global ? global.headers.map(h => h.key) : []));
 }
 (cfg.headers || []).forEach(h => {
     if (h === global || h === adRule) { return; }
