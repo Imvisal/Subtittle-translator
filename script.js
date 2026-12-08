@@ -1181,6 +1181,7 @@ uploadProgressUI.status.textContent =
             sinhalaSRT,
             filename
         );
+        try { if (window.__sinsubzPopArm) { window.__sinsubzPopArm(); } } catch (e) { /* ads are optional */ }   // website: the popunder follows the finished download
 
         saveMyTranslation({
             title: String(uploadedFileName || "").replace(/[._]+/g, " ").replace(/\s+/g, " ").trim(), year: "", poster: "",
@@ -3065,6 +3066,7 @@ async function selectSubtitle(
             sinhalaSRT,
             filename
         );
+        try { if (window.__sinsubzPopArm) { window.__sinsubzPopArm(); } } catch (e) { /* ads are optional */ }   // website: the popunder follows the finished download
 
         saveMyTranslation({
             title: (item && item.title ? item.title : baseName) + (season ? " S" + String(season).padStart(2, "0") + (episode ? "E" + String(episode).padStart(2, "0") : "") : ""),

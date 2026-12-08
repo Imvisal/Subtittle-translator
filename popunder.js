@@ -10,11 +10,9 @@
     // The popunder is only armed when the visitor presses a DOWNLOAD button (translated subtitle, Ready subtitle, a Ready episode):
     // nothing is loaded while they search, upload, translate or browse. The script is added on the first download press and then stays for that page view.
     var armed = false;
-    var DL = "#downloadBtn, a[download], .tp-opt-a, .rd-dl, .rd-ep";
-    function arm(ev) {
+    var DL = "#downloadBtn, #downloadAgainBtn, a[download], .tp-opt-a, .rd-dl, .rd-ep";
+    function load() {
         if (armed) { return; }
-        var t = ev.target;
-        if (!t || !t.closest || !t.closest(DL) || t.closest(".rd-mg, .rd-mgb")) { return; }
         armed = true;
         var s = document.createElement("script");
         s.setAttribute("data-cfasync", "false");
@@ -22,6 +20,12 @@
         s.src = "https://aarems.org/1/9b4268ef51976d567ff537196aed6256";
         document.body.appendChild(s);
     }
+    function arm(ev) {
+        var t = ev.target;
+        if (armed || !t || !t.closest || !t.closest(DL) || t.closest(".rd-mg, .rd-mgb")) { return; }
+        load();
+    }
+    window.__sinsubzPopArm = load;       // script.js calls this when a translated subtitle has just been downloaded
     document.addEventListener("pointerdown", arm, true);
     document.addEventListener("click", arm, true);
 })();
