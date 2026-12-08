@@ -9,7 +9,7 @@
     // IMDb rating tag (r = "i:8.1" from IMDb, or "t:7.8" from TMDB); nothing when unknown
     function rate(it) {
         var m = /^([it]):(\d{1,2}(?:\.\d)?)$/.exec(it && it.r || "");
-        return m ? '<span class="rd-rate' + (m[1] === "i" ? " is-imdb" : "") + '">' + (m[1] === "i" ? "IMDb " : "\u2605 ") + m[2] + '</span>' : "";
+        return m ? '<span class="rd-rate' + (m[1] === "i" ? " is-imdb" : "") + '">' + "\u2605 " + m[2] + '</span>' : "";
     }
     function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
     function pad(n) { return String(n).padStart(2, "0"); }
