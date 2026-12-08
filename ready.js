@@ -49,6 +49,17 @@
     }
     function mg(it, ep) { return "/merge.html?id=" + encodeURIComponent(it.id) + "&s=" + (ep ? ep.s : 0) + "&e=" + (ep ? ep.e : 0); }
 
+    // TV posters: a red "S01-S08" badge (the seasons that have a Sinhala subtitle)
+    function seasonBadge(it) {
+        if (it.type !== "tv" || !it.eps || !it.eps.length) { return ""; }
+        var seen = {}, list = [];
+        it.eps.forEach(function (ep) { if (ep.s > 0 && !seen[ep.s]) { seen[ep.s] = 1; list.push(ep.s); } });
+        if (!list.length) { return ""; }
+        list.sort(function (a, b) { return a - b; });
+        function z(n) { return (n < 10 ? "0" : "") + n; }
+        var t = list.length === 1 ? "S" + z(list[0]) : "S" + z(list[0]) + "-S" + z(list[list.length - 1]);
+        return '<span class="rd-seasons">' + t + '</span>';
+    }
     function render() {
         var grid = host.querySelector(".rd-grid");
         var list = visible();
@@ -62,7 +73,7 @@
             var tag = it.type === "tv" ? n + (n === 1 ? " episode" : " episodes") : "Film";
             return '<a class="rd-card" href="' + (it.type === "tv" ? "/tv/" : "/film/") + esc(it.slug || it.id) + '">' +
                 '<span class="rd-poster">' + (posterOk(it.p) ? '<img src="' + esc(it.p) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<i>🎬</i>') +
-                '<span class="rd-tag">' + esc(tag) + '</span>' + rate(it) + '</span>' +
+                '<span class="rd-tag">' + esc(tag) + '</span>' + seasonBadge(it) + rate(it) + '</span>' +
                 '<span class="rd-name">' + esc(it.t) + '</span>' +
                 (it.y ? '<span class="rd-year">' + esc(it.y) + '</span>' : '') + '</a>';
         }).join("");
@@ -161,7 +172,7 @@
                 var n = (it.eps || []).length;
                 return '<a class="rd-card" href="' + (it.type === "tv" ? "/tv/" : "/film/") + esc(it.slug || it.id) + '"><span class="rd-poster">' +
                     (posterOk(it.p) ? '<img src="' + esc(it.p) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<i>🎬</i>') +
-                    '<span class="rd-tag">' + esc(it.type === "tv" ? n + (n === 1 ? " episode" : " episodes") : "Film") + '</span>' + rate(it) + '</span>' +
+                    '<span class="rd-tag">' + esc(it.type === "tv" ? n + (n === 1 ? " episode" : " episodes") : "Film") + '</span>' + seasonBadge(it) + rate(it) + '</span>' +
                     '<span class="rd-name">' + esc(it.t) + '</span>' + (it.y ? '<span class="rd-year">' + esc(it.y) + '</span>' : '') + '</a>';
             }).join("") + '</div>';
             anchor.parentNode.insertBefore(box, anchor);
