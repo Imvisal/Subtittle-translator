@@ -224,6 +224,7 @@ async function sethook(req, res) {
     if (!require("./_admin.js").isAdmin(req)) { return res.status(401).json({ error: "Admin key needed" }); }
     if (!process.env.TG_BOT_TOKEN) { return res.status(200).json({ ok: false, error: "TG_BOT_TOKEN is not set." }); }
     const off = /(?:^|[?&])off=1(?:&|$)/.test(String(req.url || ""));
+    if (hasRedis()) { await redis([off ? ["SET", "tg:ruleoff", "1"] : ["DEL", "tg:ruleoff"]]); }       // "Turn off" is the only thing that keeps the rule off
     const r = off ? await tg("deleteWebhook", { drop_pending_updates: true })
         : await tg("setWebhook", { url: SITE + "/api/stats?tg=hook", secret_token: hookSecret(), allowed_updates: ["message", "edited_message", "callback_query"], drop_pending_updates: true });
     let note = "";
@@ -237,4 +238,21 @@ async function sethook(req, res) {
     return res.status(200).json({ ok: !!r.ok, error: r.ok ? note.trim() : (r.description || "Telegram refused it") });
 }
 
-module.exports = { postNew, postSeasonDone, test, ready, hook, sethook };
+// The join-channel rule is ON by default and stays on: called by the daily cron, it puts the Telegram webhook back whenever it is
+// missing, points somewhere else or keeps failing (Telegram drops it after errors, a new host, a changed token ...). Only
+// "Turn off" in the admin panel (flag tg:ruleoff) stops this.
+async function keepHook() {
+    try {
+        if (!ready() || !hasRedis() || !channelRef()) { return; }
+        const [off] = await redis([["GET", "tg:ruleoff"]]);
+        if (off) { return; }
+        const want = SITE + "/api/stats?tg=hook";
+        const info = await tg("getWebhookInfo");
+        const w = (info && info.result) || {};
+        const failing = w.last_error_date && (Date.now() / 1000 - w.last_error_date) < 3600;
+        if (info.ok && w.url === want && !failing) { return; }
+        await tg("setWebhook", { url: want, secret_token: hookSecret(), allowed_updates: ["message", "edited_message", "callback_query"] });
+    } catch (e) { /* never blocks the cron */ }
+}
+
+module.exports = { postNew, postSeasonDone, test, ready, hook, sethook, keepHook };
