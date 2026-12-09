@@ -374,6 +374,18 @@ const STOCK_PHRASES = new Set(("yes|no|okay|ok|all right|alright|right|sure|yeah
     "no problem|no thanks|no thank you|no i don't|no i didn't|no i can't|no i won't|no i'm not|no it's not|no it isn't|no he isn't|no she isn't|no one|no one knows|no one is here|no one is coming|no one can help you|no more|no idea|no doubt|no wonder|no kidding|no chance|no deal|no comment|no mercy|no way out|no turning back|no hard feelings|no offense|no need|no rush|no worries|no questions|no more lies|no more secrets|no more games").split("|"));
 function stockNorm(t) { return String(t || "").replace(/<[^>]*>/g, "").replace(/^[\s\-–—]+/, "").replace(/[^A-Za-z' ?]+/g, "").replace(/\s+/g, " ").trim().toLowerCase(); }
 function stockKey(lang, style, t) { return "lc:" + lang + ":" + (style || "natural") + ":" + String(t || "").replace(/\s+/g, " ").trim().toLowerCase(); }
+// Short everyday lines (2 to 4 words, no capital letters inside, no digits) that keep coming back in many films are learned too:
+// after they were seen LEARN_AFTER times they are cached like the stock phrases. One-word lines are never learned (they may be names).
+const LEARN_AFTER = 3;
+function isLearnable(t) {
+    const raw = String(t || "");
+    if (raw.length > 30 || /\n/.test(raw)) { return false; }
+    const x = raw.replace(/<[^>]*>/g, "").replace(/^[\s\-–—]+/, "").trim();
+    if (!/^[A-Za-z][A-Za-z' ,.!?]*$/.test(x)) { return false; }
+    const words = x.replace(/[,.!?]+/g, " ").trim().split(/\s+/);
+    if (words.length < 2 || words.length > 4) { return false; }
+    return !/[A-Z]/.test(x.slice(1).replace(/\bI\b|\bI'(m|ll|ve|d)\b/g, ""));
+}
 function isStock(t) { const raw = String(t || ""); if (raw.length > 40 || /\n/.test(raw)) { return false; } return STOCK_PHRASES.has(stockNorm(raw).replace(/\?$/, "")) || STOCK_PHRASES.has(stockNorm(raw)); }
 
 // A visitor's OWN key (header x-user-gemini-key), used only when the site's keys are out of quota. Nothing about it is stored or logged,
@@ -1031,18 +1043,18 @@ ${JSON.stringify(inputItems)}
         // retries = only the lines that came back with stray characters.
         let pending = input;
         // stock phrases already translated in an earlier film: reuse them, ask the AI only for the rest
-        const stockNew = [];
+        const stockNew = [], learnNew = [];
         try {
             const gR = require("./_google");
             if (gR.hasRedis() && language === "si") {
-                const cand = input.filter(it => isStock(it.text));
+                const cand = input.filter(it => isStock(it.text) || isLearnable(it.text));
                 if (cand.length) {
                     const keys = Array.from(new Set(cand.map(it => stockKey(language, style, it.text))));
                     const got = (await Promise.race([gR.redis([["MGET"].concat(keys)]), new Promise(r => setTimeout(() => r(null), 1200))]) || [[]])[0] || [];
                     const byKey = new Map(); keys.forEach((k, i) => { if (got[i]) { byKey.set(k, String(got[i])); } });
                     for (const it of cand) {
                         const hit = byKey.get(stockKey(language, style, it.text));
-                        if (hit) { translationMap.set(it.index, hit); } else { stockNew.push(it); }
+                        if (hit) { translationMap.set(it.index, hit); } else if (isStock(it.text)) { stockNew.push(it); } else { learnNew.push(it); }
                     }
                     if (translationMap.size) { pending = input.filter(it => !translationMap.has(it.index)); }
                 }
@@ -1290,6 +1302,16 @@ ${JSON.stringify(inputItems)}
             );
 
 
+        if (learnNew.length && !usedMt && language === "si") {
+            try {
+                const gL = require("./_google");
+                const ks = Array.from(new Set(learnNew.map(it => stockKey(language, style, it.text))));
+                const cnt = (await Promise.race([gL.redis(ks.map(k => ["HINCRBY", "lc:freq", k, 1]).concat([["EXPIRE", "lc:freq", 60 * 86400]])), new Promise(r => setTimeout(() => r(null), 1200))])) || [];
+                const sets = [];
+                ks.forEach((k, i) => { if (Number(cnt[i]) >= LEARN_AFTER) { const it = learnNew.find(x => stockKey(language, style, x.text) === k), v = it && translationMap.get(it.index); if (v && v.length <= 80) { sets.push(["SET", k, v, "EX", 60 * 86400, "NX"]); } } });
+                if (sets.length) { await Promise.race([gL.redis(sets), new Promise(r => setTimeout(r, 1200))]); }
+            } catch (e) { /* ignore */ }
+        }
         if (stockNew.length && !usedMt && language === "si") {
             try {
                 const gW = require("./_google");
