@@ -282,7 +282,7 @@
                 info.appendChild(qb);
                 info.appendChild(copyRow("Pay to", "SinSubZ"));
                 if (n.amount) { info.appendChild(copyRow("Amount", scaleText(n.amount))); }
-                if (n.addr) { info.appendChild(copyRow("Binance Pay ID", n.addr)); }
+                info.appendChild(copyRow("Binance Pay ID", n.addr || "407410515"));   // the admin address wins; this is the default Pay ID
                 info.appendChild(cls("div", "pm-note", "Open the Binance app, tap Scan, scan this QR code (or use the Pay ID) and pay the amount in USDT. Then send the order number or a screenshot below." + (d.cryptoNote ? "\n" + d.cryptoNote : "")));
                 return;
             }
