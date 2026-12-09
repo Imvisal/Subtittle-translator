@@ -554,7 +554,7 @@ async function planPublic(req, res) {
         const r = await redis(cmds);
         const cfg = Object.assign({ price: "", bank: "", enabled: false }, parse(r[0]) || {});
         const out = {
-            bankOn: !!(cfg.enabled && (cfg.bank || cfg.account)), paypal: ppOn(), usd: ppOn() ? ppPrice() : "", plans: ppOn() ? ppPlans() : [],
+            bankOn: !!(cfg.enabled && (cfg.bank || cfg.account)), paypal: ppOn(), usd: ppOn() ? ppPrice() : "", plans: ppPlans(),
             cryptoOn: !!(cfg.enabled && cryptoNetsOf(cfg).length), cryptoNets: cryptoNetsOf(cfg), cryptoNote: cfg.cryptoNote || "",
             enabled: !!((cfg.enabled && (cfg.bank || cfg.account || cryptoNetsOf(cfg).length)) || ppOn()), price: cfg.price, bank: cfg.bank || "",
             holder: cfg.holder || "", bankName: cfg.bankName || "", branch: cfg.branch || "", account: cfg.account || "", days: 30,
@@ -619,14 +619,15 @@ async function planSubmit(req, res) {
         const [n] = await redis([["INCR", "prem:rl:" + key], ["EXPIRE", "prem:rl:" + key, 86400]]);
         if (Number(n) > 3) { return res.status(429).json({ error: "Too many requests today. Try again tomorrow." }); }
         const id = require("crypto").randomBytes(6).toString("hex");
-        const rec = { id: id, uk: key, name: clean(who.name, 60), email: clean(who.email, 120), ref: ref, t: Date.now(), status: "pending" };
+        const planPick = ppPlan(String(b.plan || "m1")) || ppPlans()[0];
+        const rec = { id: id, uk: key, name: clean(who.name, 60), email: clean(who.email, 120), ref: ref, t: Date.now(), status: "pending", plan: planPick.id, days: planPick.days, usd: planPick.usd };
         if (isCrypto) { rec.method = "crypto"; rec.net = netName; }
         await redis([].concat(slip ? [["SET", "prem:slip:" + id, slip, "EX", 90 * 86400]] : [], [["HSET", "prem:req", id, JSON.stringify(rec)]]));
         await logActivity("premium", "Premium request: " + (rec.name || rec.email));
         await notifyOwner(
             "SinSubz: new Premium request from " + (rec.name || rec.email),
             (isCrypto ? "A new CRYPTO Premium request is waiting. Check the transaction on the blockchain explorer (amount, address, network).\n\nName: " : "A new Premium request is waiting.\n\nName: ") + rec.name + "\nEmail: " + rec.email + (isCrypto ? "\nNetwork: " + netName + "\nTxID: " : "\nReference: ") + rec.ref +
-            "\nTime: " + new Date(rec.t).toISOString() + "\n\nCheck your bank, then approve or reject it here:\nhttps://sinsubs.site/admin.html (Premium tab)\n"
+            "\nPlan: " + planPick.label + " (USD " + planPick.usd + ", " + planPick.days + " days)\nTime: " + new Date(rec.t).toISOString() + "\n\nCheck your bank, then approve or reject it here:\nhttps://sinsubs.site/admin.html (Premium tab)\n"
         );
         return res.status(200).json({ ok: true });
     } catch (e) {
@@ -1178,7 +1179,7 @@ async function action(req, res) {
             if (!rq) { return res.status(404).json({ error: "Request not found" }); }
             if (rq.status !== "pending") { return res.status(409).json({ error: "Already " + rq.status }); }
             if (what === "planApprove") {
-                const days = Math.min(Math.max(Math.round(Number(body.days) || 30), 1), 366);
+                const days = Math.min(Math.max(Math.round(Number(body.days) || Number(rq.days) || 30), 1), 366);
                 const [cur] = await redis([["HGET", "u:prem", rq.uk]]);
                 const until = Math.max(Date.now(), Number(cur) || 0) + days * 86400e3;
                 await redis([["HSET", "u:prem", rq.uk, String(until)]]);

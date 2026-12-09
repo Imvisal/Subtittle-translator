@@ -72,6 +72,34 @@
         });
         tb.appendChild(tbody); cmp.appendChild(tb); box.appendChild(cmp);
 
+        // the plan (1 / 3 / 12 months) is chosen once, here; every payment method below shows the amount for it
+        setPlans(d);
+        var curMethod = "";
+        var priceEls = [];
+        if (PLANS.length > 1) {
+            box.appendChild(cls("h2", "pm-pick-h", "Choose your plan"));
+            var prow = cls("div", "pm-plans");
+            prow.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 16px";
+            var baseP = Number(PLANS[0].usd) / Math.max(1, PLANS[0].days);
+            var paintPlans = function () { Array.prototype.forEach.call(prow.children, function (x) { var on = x.__id === selPlan.id; x.style.borderColor = on ? "#a5b4fc" : "rgba(165,180,252,.35)"; x.style.background = on ? "rgba(99,102,241,.2)" : "transparent"; x.setAttribute("aria-pressed", on ? "true" : "false"); }); };
+            PLANS.forEach(function (p) {
+                var pb = cls("button", "pm-plan"); pb.type = "button"; pb.__id = p.id;
+                pb.style.cssText = "cursor:pointer;text-align:center;padding:10px 6px;border-radius:12px;border:1.5px solid rgba(165,180,252,.35);background:transparent;color:inherit;font:inherit;line-height:1.3";
+                var save = Math.round(100 - (Number(p.usd) / (baseP * p.days)) * 100);
+                pb.appendChild(cls("div", "", p.label));
+                var pr = cls("div", "", "$" + p.usd); pr.style.cssText = "font-weight:800;font-size:17px"; pb.appendChild(pr);
+                var sv = cls("div", "", save > 0 ? "Save " + save + "%" : " "); sv.style.cssText = "font-size:12px;opacity:.75;min-height:15px"; pb.appendChild(sv);
+                pb.addEventListener("click", function () {
+                    selPlan = p; paintPlans();
+                    priceEls.forEach(function (f) { f(); });
+                    if (curMethod) { pick(curMethod); }
+                });
+                prow.appendChild(pb);
+            });
+            paintPlans();
+            box.appendChild(prow);
+        }
+
         // two ways to pay: the buyer picks one first, then only that part is shown
         var isBn = function (n) { return /binance\s*pay/i.test((n && n.net) || ""); };
         var hasCrypto = !!(d.cryptoOn && (d.cryptoNets || []).length);          // the Crypto tile lists every network, Binance Pay included
@@ -81,6 +109,7 @@
         var area = cls("div", "pm-area");
         var tiles = {};
         function pick(m) {
+            curMethod = m;
             area.textContent = "";
             Object.keys(tiles).forEach(function (k) { tiles[k].classList.toggle("on", k === m); tiles[k].setAttribute("aria-pressed", k === m ? "true" : "false"); });
             if (m === "paypal") { area.appendChild(paypalCard(d)); } else if (m === "bank") { renderBank(d, area); } else if (m === "crypto") { renderCrypto(d, area, false); } else if (m === "binance") { renderCrypto(d, area, true); }
@@ -95,26 +124,49 @@
             else { ic.textContent = icon; }
             b.appendChild(ic);
             var t = cls("span", "pm-m-txt"); t.appendChild(cls("b", "", title)); t.appendChild(cls("small", "", sub)); b.appendChild(t);
-            if (price) { b.appendChild(cls("span", "pm-m-price", price)); }
+            if (price) {
+                var pe = cls("span", "pm-m-price", typeof price === "function" ? price() : price); b.appendChild(pe);
+                if (typeof price === "function") { priceEls.push(function () { pe.textContent = price(); }); }
+            }
             b.addEventListener("click", function () { pick(key); });
             tiles[key] = b; return b;
         }
         if (both) {
             box.appendChild(cls("h2", "pm-pick-h", "How do you want to pay?"));
             var row = cls("div", "pm-methods");
-            if (d.paypal) { row.appendChild(tile("paypal", "💳", "Card or PayPal", "Instant, Premium switches on at once", "$" + d.usd)); }
-            if (d.bankOn) { row.appendChild(tile("bank", "🏦", "Bank transfer", "Send a slip, we approve within a day", d.price || "")); }
-            if (hasBinance) { var bnn = d.cryptoNets.filter(isBn)[0]; row.appendChild(tile("binance", "binance", "Binance Pay", "Scan the QR in the Binance app. We approve within a day", (bnn && bnn.amount) || "")); }
-            if (hasCrypto) { row.appendChild(tile("crypto", "coin", "Crypto", "USDT, Litecoin, Binance Pay and more. We approve within a day", ((d.cryptoNets || [])[0] || {}).amount || "")); }
+            if (d.paypal) { row.appendChild(tile("paypal", "💳", "Card or PayPal", "Instant, Premium switches on at once", function () { return "$" + selPlan.usd; })); }
+            if (d.bankOn) { row.appendChild(tile("bank", "🏦", "Bank transfer", "Send a slip, we approve within a day", d.price ? function () { return scaleText(d.price); } : "")); }
+            if (hasBinance) { var bnn = d.cryptoNets.filter(isBn)[0]; row.appendChild(tile("binance", "binance", "Binance Pay", "Scan the QR in the Binance app. We approve within a day", bnn && bnn.amount ? function () { return scaleText(bnn.amount); } : "")); }
+            if (hasCrypto) { var c0 = (d.cryptoNets || [])[0] || {}; row.appendChild(tile("crypto", "coin", "Crypto", "USDT, Litecoin, Binance Pay and more. We approve within a day", c0.amount ? function () { return scaleText(c0.amount); } : "")); }
             box.appendChild(row);
         }
         box.appendChild(area);
         pick(!both ? (d.paypal ? "paypal" : (d.bankOn ? "bank" : "crypto")) : (d.request && d.request.status !== "approved" ? (d.request.method === "crypto" ? (/binance\s*pay/i.test(d.request.net || "") ? "binance" : "crypto") : "bank") : ""));
     }
 
+    // plans: the server owns the ids, days and USD prices; amounts saved for the 1-month price (bank, crypto) are scaled to the chosen plan
+    var PLANS = [], selPlan = null;
+    function setPlans(d) {
+        PLANS = (d.plans && d.plans.length) ? d.plans : [{ id: "m1", days: d.days || 30, usd: d.usd || "", label: (d.days || 30) + " days" }];
+        var keep = selPlan && PLANS.filter(function (p) { return p.id === selPlan.id; })[0];
+        selPlan = keep || (PLANS.length > 1 ? PLANS[1] : PLANS[0]);
+    }
+    function scaleText(txt) {
+        txt = String(txt || "");
+        var m = /(\d[\d,]*(?:\.\d+)?)/.exec(txt), base = PLANS.length ? Number(PLANS[0].usd) : 0;
+        if (!m || !selPlan || !(base > 0)) { return txt; }
+        var n = Number(m[1].replace(/,/g, ""));
+        if (!(n > 0)) { return txt; }
+        var v = n * (Number(selPlan.usd) / base), s;
+        if (n >= 50) { s = String(Math.round(v / 10) * 10).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+        else { s = String(Math.round(v * 100) / 100); }
+        return txt.slice(0, m.index) + s + txt.slice(m.index + m[1].length);
+    }
+
     function renderBank(d, box) {
         // how to pay
         var how = card("How to pay");
+        if (d.price && selPlan) { how.appendChild(cls("p", "pm-msg", "Plan: " + selPlan.label + ". Amount to send: " + scaleText(d.price))); }
         var ol = cls("ol", "pm-steps");
         ["Send the amount by bank transfer to the account below.", "Take a photo or screenshot of the slip.", "Sign in with Google, add the slip and the transfer reference, and send.", "We check the payment and switch Premium on, usually within a day."].forEach(function (t) { ol.appendChild(el("li", t)); });
         how.appendChild(ol);
@@ -185,7 +237,7 @@
             if (ref.value.trim().length < 3) { msg.textContent = "Write the transfer reference or the name."; return; }
             if (!file.files[0]) { msg.textContent = "Choose the photo of the slip."; return; }
             go.disabled = true; go.textContent = "Sending…";
-            shrink(file.files[0]).then(function (slip) { return api("POST", { ref: ref.value.trim(), slip: slip }); })
+            shrink(file.files[0]).then(function (slip) { return api("POST", { ref: ref.value.trim(), slip: slip, plan: selPlan ? selPlan.id : "m1" }); })
                 .then(function () { load(); })
                 .catch(function (e) { msg.textContent = e.message; go.disabled = false; go.textContent = "Send for approval"; });
         });
@@ -231,13 +283,13 @@
                 qb.appendChild(qi);
                 info.appendChild(qb);
                 info.appendChild(copyRow("Pay to", "SinSubZ"));
-                if (n.amount) { info.appendChild(copyRow("Amount", n.amount)); }
+                if (n.amount) { info.appendChild(copyRow("Amount", scaleText(n.amount))); }
                 if (n.addr) { info.appendChild(copyRow("Binance Pay ID", n.addr)); }
                 info.appendChild(cls("div", "pm-note", "Open the Binance app, tap Scan, scan this QR code (or use the Pay ID) and pay the amount in USDT. Then send the order number or a screenshot below." + (d.cryptoNote ? "\n" + d.cryptoNote : "")));
                 return;
             }
             info.appendChild(copyRow("Network", n.net || ""));
-            if (n.amount) { info.appendChild(copyRow("Amount", n.amount)); }
+            if (n.amount) { info.appendChild(copyRow("Amount", scaleText(n.amount))); }
             info.appendChild(copyRow("Wallet address", n.addr || ""));
             var wb = cls("div", "pm-warn");
             var wi = cls("span", "pm-warn-ic");
@@ -328,7 +380,7 @@
             if (id && !/^[A-Za-z0-9:_-]{16,120}$/.test(id)) { msg.textContent = "That transaction ID does not look right. Paste the full TxID."; return; }
             go.disabled = true; go.textContent = "Sending…";
             (file.files[0] ? shrink(file.files[0]) : Promise.resolve("")).then(function (shot) {
-                var body = { method: "crypto", ref: id, net: (nets[cur] || {}).net || "" };
+                var body = { method: "crypto", ref: id, net: (nets[cur] || {}).net || "", plan: selPlan ? selPlan.id : "m1" };
                 if (shot) { body.slip = shot; }
                 return api("POST", body);
             }).then(function () { load(); })
@@ -347,35 +399,12 @@
         head.appendChild(cls("span", "pm-pay-badge", "⚡ Instant"));
         c.appendChild(head);
 
-        // plans: 1 month / 3 months / 12 months (the server owns the prices and the days)
-        var plans = (d.plans && d.plans.length) ? d.plans : [{ id: "m1", days: d.days || 30, usd: d.usd, label: (d.days || 30) + " days" }];
-        var chosen = plans.length > 1 ? plans[1] : plans[0];
+        // the plan is chosen once, above the payment methods (selPlan)
+        var chosen = selPlan || { id: "m1", days: d.days || 30, usd: d.usd, label: (d.days || 30) + " days" };
         var price = cls("div", "pm-pay-price");
-        var priceB = cls("b", "", "$" + chosen.usd), priceS = cls("small", "", "for " + chosen.label + " of Premium");
-        price.appendChild(priceB); price.appendChild(priceS);
+        price.appendChild(cls("b", "", "$" + chosen.usd));
+        price.appendChild(cls("small", "", "for " + chosen.label + " of Premium"));
         var goBtn = null, goLabel = function () { return "🔒  Pay $" + chosen.usd + " securely"; };
-        if (plans.length > 1) {
-            var row = cls("div", "pm-plans");
-            row.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 12px";
-            var base = Number(plans[0].usd) / Math.max(1, plans[0].days);
-            plans.forEach(function (p) {
-                var b = cls("button", "pm-plan"); b.type = "button";
-                b.style.cssText = "cursor:pointer;text-align:center;padding:10px 6px;border-radius:12px;border:1.5px solid rgba(165,180,252,.35);background:transparent;color:inherit;font:inherit;line-height:1.3";
-                var save = Math.round(100 - (Number(p.usd) / (base * p.days)) * 100);
-                b.appendChild(cls("div", "", p.label));
-                var pr = cls("div", "", "$" + p.usd); pr.style.cssText = "font-weight:800;font-size:17px"; b.appendChild(pr);
-                var sv = cls("div", "", save > 0 ? "Save " + save + "%" : " "); sv.style.cssText = "font-size:12px;opacity:.75;min-height:15px"; b.appendChild(sv);
-                function mark() { var on = chosen.id === p.id; b.style.borderColor = on ? "#a5b4fc" : "rgba(165,180,252,.35)"; b.style.background = on ? "rgba(99,102,241,.2)" : "transparent"; b.setAttribute("aria-pressed", on ? "true" : "false"); }
-                b.addEventListener("click", function () {
-                    chosen = p; priceB.textContent = "$" + p.usd; priceS.textContent = "for " + p.label + " of Premium";
-                    if (goBtn && !goBtn.disabled) { goBtn.textContent = goLabel(); }
-                    Array.prototype.forEach.call(row.children, function (x) { if (x.__mark) { x.__mark(); } });
-                });
-                b.__mark = mark; mark();
-                row.appendChild(b);
-            });
-            c.appendChild(row);
-        }
         c.appendChild(price);
 
         var ul = cls("ul", "pm-pay-list");

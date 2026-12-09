@@ -60,11 +60,12 @@
                         if (/^data:image\//.test(d.slip)) { img.src = d.slip; img.style.display = "block"; } else { window.alert(q.method === "crypto" ? "No screenshot was sent. Check the TxID on the blockchain explorer." : "No slip photo found."); }
                     }).catch(function (e) { view.disabled = false; window.alert(e.message); });
                 });
-                var ok = el("button", "mini", "Approve 30 days"); ok.type = "button";
+                var qDays = Number(q.days) || 30;
+                var ok = el("button", "mini", "Approve " + qDays + " days" + (q.usd ? " ($" + q.usd + ")" : "")); ok.type = "button";
                 ok.addEventListener("click", function () {
-                    if (!window.confirm("Approve Premium for " + (q.email || q.name) + " for 30 days? Check that the money arrived.")) { return; }
+                    if (!window.confirm("Approve Premium for " + (q.email || q.name) + " for " + qDays + " days" + (q.usd ? " (they should have paid $" + q.usd + ")" : "") + "? Check that the money arrived.")) { return; }
                     ok.disabled = true;
-                    postAction({ action: "planApprove", id: q.id, days: 30 }).then(load).catch(function (e) { ok.disabled = false; window.alert(e.message); });
+                    postAction({ action: "planApprove", id: q.id, days: qDays }).then(load).catch(function (e) { ok.disabled = false; window.alert(e.message); });
                 });
                 var no = el("button", "ghost mini danger", "Reject"); no.type = "button";
                 no.addEventListener("click", function () {
