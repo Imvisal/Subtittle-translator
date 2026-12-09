@@ -276,7 +276,7 @@
             if (bn) {
                 var qb = cls("div", "pm-qr");
                 qb.style.cssText = "text-align:center;padding:6px 0 12px";
-                var qi = new Image(); qi.src = "/binance-pay-qr.png"; qi.alt = "Binance Pay QR code";
+                var qi = new Image(); qi.src = "/binance-pay-qr.png?v=2"; qi.alt = "Binance Pay QR code";
                 qi.width = 220; qi.height = 220; qi.style.cssText = "background:#fff;border-radius:14px;padding:8px;max-width:100%;height:auto";
                 qb.appendChild(qi);
                 info.appendChild(qb);
