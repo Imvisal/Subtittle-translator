@@ -437,6 +437,34 @@
         });
     }
 
+    // saved phrase list (translation cache)
+    var lcData = null;
+    function renderLc() {
+        var out = $("lcOut"), q = (($("lcFind") || {}).value || "").trim().toLowerCase();
+        if (!out || !lcData) { return; }
+        out.textContent = "";
+        function sec(title, rows) {
+            var h = el("h3", "", title + " (" + rows.length + ")"); h.style.cssText = "margin:14px 0 6px;font-size:15px"; out.appendChild(h);
+            var box = el("div"); box.style.cssText = "max-height:260px;overflow:auto;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.7";
+            box.textContent = rows.length ? "" : "Nothing here yet.";
+            rows.slice(0, 400).forEach(function (r) { box.appendChild(el("div", "", r)); });
+            if (rows.length > 400) { box.appendChild(el("div", "", "... and " + (rows.length - 400) + " more (use the search)")); }
+            out.appendChild(box);
+        }
+        function f(a) { return q ? a.filter(function (x) { return x.toLowerCase().indexOf(q) !== -1; }) : a; }
+        sec("Learned", f(lcData.learned.map(function (x) { return x.k + "  →  " + x.v; })));
+        sec("Waiting to be learned (seen so far)", f(lcData.waiting.map(function (x) { return x.k + "  ×" + x.c; })));
+        sec("Fixed list", f(lcData.stock));
+    }
+    function loadLc() {
+        var m = $("lcMsg"); if (m) { m.textContent = "Loading..."; }
+        fetch("/api/stats?ready=lcache", { headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+            if (!d || d.error) { if (m) { m.textContent = "Could not load the list."; } return; }
+            lcData = d; if (m) { m.textContent = ""; } renderLc();
+        }).catch(function () { if (m) { m.textContent = "Could not load the list."; } });
+    }
+    (function () { var b = $("lcGo"), i = $("lcFind"); if (b) { b.addEventListener("click", loadLc); } if (i) { i.addEventListener("input", renderLc); } })();
+
     function loadSubDl() {
         fetch("/api/stats?ready=dlstats", { headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
             var sum = $("sdlSum"), top = $("sdlTop"), rec = $("sdlRecent");

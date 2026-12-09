@@ -740,6 +740,26 @@ module.exports = async function ready(req, res) {
             return res.status(200).send("﻿" + text);
         }
 
+        if (act === "lcache" && req.method === "GET") {
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const stock = Array.from(require("./translate.js").STOCK_PHRASES).sort();
+            let cur = "0", keys = [];
+            for (let i = 0; i < 40; i++) {
+                const r = (await redis([["SCAN", cur, "MATCH", "lc:si:*", "COUNT", 500]]))[0] || ["0", []];
+                cur = String(r[0]); keys = keys.concat(r[1] || []);
+                if (cur === "0" || keys.length >= 1000) { break; }
+            }
+            keys = keys.slice(0, 1000);
+            const vals = keys.length ? ((await redis([["MGET"].concat(keys)]))[0] || []) : [];
+            const learned = keys.map((k, i) => ({ k: k.replace(/^lc:si:[a-z]+:/, ""), st: (/^lc:si:([a-z]+):/.exec(k) || [])[1] || "", v: vals[i] || "" }));
+            const fr = (await redis([["HGETALL", "lc:freq"]]))[0] || [];
+            const waiting = [];
+            for (let i = 0; i < fr.length; i += 2) { waiting.push({ k: String(fr[i]).replace(/^lc:si:[a-z]+:/, ""), c: Number(fr[i + 1]) || 0 }); }
+            waiting.sort((a, b) => b.c - a.c);
+            return res.status(200).json({ stock, learned, waiting: waiting.slice(0, 100) });
+        }
+
         if (act === "dlstats" && req.method === "GET") {
             res.setHeader("Cache-Control", "no-store");
             if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
