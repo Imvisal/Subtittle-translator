@@ -347,9 +347,35 @@
         head.appendChild(cls("span", "pm-pay-badge", "⚡ Instant"));
         c.appendChild(head);
 
+        // plans: 1 month / 3 months / 12 months (the server owns the prices and the days)
+        var plans = (d.plans && d.plans.length) ? d.plans : [{ id: "m1", days: d.days || 30, usd: d.usd, label: (d.days || 30) + " days" }];
+        var chosen = plans.length > 1 ? plans[1] : plans[0];
         var price = cls("div", "pm-pay-price");
-        price.appendChild(cls("b", "", "$" + d.usd));
-        price.appendChild(cls("small", "", "for " + d.days + " days of Premium"));
+        var priceB = cls("b", "", "$" + chosen.usd), priceS = cls("small", "", "for " + chosen.label + " of Premium");
+        price.appendChild(priceB); price.appendChild(priceS);
+        var goBtn = null, goLabel = function () { return "🔒  Pay $" + chosen.usd + " securely"; };
+        if (plans.length > 1) {
+            var row = cls("div", "pm-plans");
+            row.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 12px";
+            var base = Number(plans[0].usd) / Math.max(1, plans[0].days);
+            plans.forEach(function (p) {
+                var b = cls("button", "pm-plan"); b.type = "button";
+                b.style.cssText = "cursor:pointer;text-align:center;padding:10px 6px;border-radius:12px;border:1.5px solid rgba(165,180,252,.35);background:transparent;color:inherit;font:inherit;line-height:1.3";
+                var save = Math.round(100 - (Number(p.usd) / (base * p.days)) * 100);
+                b.appendChild(cls("div", "", p.label));
+                var pr = cls("div", "", "$" + p.usd); pr.style.cssText = "font-weight:800;font-size:17px"; b.appendChild(pr);
+                var sv = cls("div", "", save > 0 ? "Save " + save + "%" : " "); sv.style.cssText = "font-size:12px;opacity:.75;min-height:15px"; b.appendChild(sv);
+                function mark() { var on = chosen.id === p.id; b.style.borderColor = on ? "#a5b4fc" : "rgba(165,180,252,.35)"; b.style.background = on ? "rgba(99,102,241,.2)" : "transparent"; b.setAttribute("aria-pressed", on ? "true" : "false"); }
+                b.addEventListener("click", function () {
+                    chosen = p; priceB.textContent = "$" + p.usd; priceS.textContent = "for " + p.label + " of Premium";
+                    if (goBtn && !goBtn.disabled) { goBtn.textContent = goLabel(); }
+                    Array.prototype.forEach.call(row.children, function (x) { if (x.__mark) { x.__mark(); } });
+                });
+                b.__mark = mark; mark();
+                row.appendChild(b);
+            });
+            c.appendChild(row);
+        }
         c.appendChild(price);
 
         var ul = cls("ul", "pm-pay-list");
@@ -364,12 +390,11 @@
             s1.addEventListener("click", function () { s1.disabled = true; (window.__sinsubzSignIn ? window.__sinsubzSignIn() : Promise.resolve()).catch(function () { /* ignore */ }).then(load); });
             c.appendChild(s1);
         } else {
-            var label = "🔒  Pay $" + d.usd + " securely";
-            var go = cls("button", "pm-btn pm-pay-go", label); go.type = "button";
+            var go = cls("button", "pm-btn pm-pay-go", goLabel()); go.type = "button"; goBtn = go;
             go.addEventListener("click", function () {
                 msg.textContent = ""; go.disabled = true; go.textContent = "Opening PayPal…";
-                api("POST", { paypal: "create" }).then(function (r) { window.location.href = r.url; })
-                    .catch(function (e) { msg.textContent = e.message; go.disabled = false; go.textContent = label; });
+                api("POST", { paypal: "create", plan: chosen.id }).then(function (r) { window.location.href = r.url; })
+                    .catch(function (e) { msg.textContent = e.message; go.disabled = false; go.textContent = goLabel(); });
             });
             c.appendChild(go); c.appendChild(msg);
         }
