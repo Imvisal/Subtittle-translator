@@ -338,6 +338,17 @@ Return ONLY JSON like {"Name":"සිංහල"} with exactly these keys: ${JSON
     } catch (e) { return {}; }
 }
 
+// ---- stock-phrase cache: very common short lines ("Yes.", "Thank you.", "What?") are remembered in Redis after Gemini translated them once,
+// so the next films reuse them and spend no AI quota. Only exact matches of a fixed list of context-free phrases (never names or sentences).
+const STOCK_PHRASES = new Set(("yes|no|okay|ok|all right|alright|right|sure|yeah|yep|nope|hi|hello|hey|bye|goodbye|good night|good morning|good evening|thanks|thank you|thank you very much|thanks a lot|" +
+    "you're welcome|sorry|i'm sorry|excuse me|please|what|what?|why|who|where|when|how|really|seriously|exactly|of course|come on|let's go|go|stop|wait|hold on|look|listen|help|help me|" +
+    "no way|oh my god|oh|wow|huh|hmm|ah|uh|um|well|fine|good|great|nice|damn|shut up|get out|i know|i don't know|i see|i love you|me too|never mind|let me go|calm down|be careful|are you okay|i'm fine|" +
+    "what happened|what's wrong|what do you mean|what's going on|where are you|who are you|are you sure|do you understand|come here|follow me|get down|run|hurry|hurry up|stay here|trust me|good luck|welcome|congratulations|" +
+    "that's right|that's it|that's all|not yet|right now|let's see|here you go|here we go|over here|this way|yes sir|no sir|yes, sir|no, sir|yes, ma'am|thank god|oh god|jesus|goodbye|see you|see you later|take care").split("|"));
+function stockNorm(t) { return String(t || "").replace(/<[^>]*>/g, "").replace(/^[\s\-–—]+/, "").replace(/[^A-Za-z' ?]+/g, "").replace(/\s+/g, " ").trim().toLowerCase(); }
+function stockKey(lang, style, t) { return "lc:" + lang + ":" + (style || "natural") + ":" + String(t || "").replace(/\s+/g, " ").trim().toLowerCase(); }
+function isStock(t) { const raw = String(t || ""); if (raw.length > 40 || /\n/.test(raw)) { return false; } return STOCK_PHRASES.has(stockNorm(raw).replace(/\?$/, "")) || STOCK_PHRASES.has(stockNorm(raw)); }
+
 // A visitor's OWN key (header x-user-gemini-key), used only when the site's keys are out of quota. Nothing about it is stored or logged,
 // and it never touches the shared cooldown / counters of the site's keys.
 async function generateWithUserKey(prompt, userKey) {
@@ -992,11 +1003,31 @@ ${JSON.stringify(inputItems)}
         // lines still to be translated. First pass = every line,
         // retries = only the lines that came back with stray characters.
         let pending = input;
+        // stock phrases already translated in an earlier film: reuse them, ask the AI only for the rest
+        const stockNew = [];
+        try {
+            const gR = require("./_google");
+            if (gR.hasRedis() && language === "si") {
+                const cand = input.filter(it => isStock(it.text));
+                if (cand.length) {
+                    const keys = Array.from(new Set(cand.map(it => stockKey(language, style, it.text))));
+                    const got = (await Promise.race([gR.redis([["MGET"].concat(keys)]), new Promise(r => setTimeout(() => r(null), 1200))]) || [[]])[0] || [];
+                    const byKey = new Map(); keys.forEach((k, i) => { if (got[i]) { byKey.set(k, String(got[i])); } });
+                    for (const it of cand) {
+                        const hit = byKey.get(stockKey(language, style, it.text));
+                        if (hit) { translationMap.set(it.index, hit); } else { stockNew.push(it); }
+                    }
+                    if (translationMap.size) { pending = input.filter(it => !translationMap.has(it.index)); }
+                }
+            }
+        } catch (e) { /* the cache is only a saving: translate everything normally */ }
         let usedKey = 0, usedModel = "", usedTries = 0, usedMt = false;
         // admin only (the "Test backup translator" button): skip Gemini and use the backup translator right away
         const forceMt = isRunner && String(req.headers["x-force-mt"] || "") === "1";
 
         for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
+
+            if (pending.length === 0) { break; }
 
             let generated = forceMt
                 ? { error: "forced", status: 429, code: "QUOTA_EXHAUSTED" }
@@ -1232,6 +1263,14 @@ ${JSON.stringify(inputItems)}
             );
 
 
+        if (stockNew.length && !usedMt && language === "si") {
+            try {
+                const gW = require("./_google");
+                const cmds = []; const seen = new Set();
+                for (const it of stockNew) { const k = stockKey(language, style, it.text), v = translationMap.get(it.index); if (v && !seen.has(k) && v.length <= 80) { seen.add(k); cmds.push(["SET", k, v, "EX", 90 * 86400, "NX"]); } }
+                if (cmds.length) { await Promise.race([gW.redis(cmds), new Promise(r => setTimeout(r, 1200))]); }
+            } catch (e) { /* ignore */ }
+        }
         await track(today(), { ok: 1 }, null, true);
         if (limitDone) { await limitDone(); }     // this chunk is translated: counts toward the film / episode
         await require("./_admin.js").logEvent({ type: "ok", lvl: "info", u: logCtx.u, job: logCtx.job, msg: "Translated " + subtitles.length + " lines | key #" + (usedKey || "?") + " " + String(usedModel || "").replace(/^gemini-/, "") + (usedTries > 1 ? " (try " + usedTries + ")" : "") });
