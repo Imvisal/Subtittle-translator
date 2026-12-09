@@ -1501,7 +1501,7 @@ async function searchMovies() {
             searchBtn.disabled = false;
 
             searchBtn.innerHTML =
-                "🔍 Search";
+                '<i class="fa-solid fa-magnifying-glass"></i> <span>Search</span>';
 
         }
 
