@@ -47,13 +47,6 @@
             return;
         }
 
-        if (d.price) {
-            var pr = cls("div", "pm-price");
-            pr.appendChild(el("b", d.price));
-            pr.appendChild(el("small", "for " + d.days + " days of Premium"));
-            box.appendChild(pr);
-        }
-
         if (d.until) {
             box.appendChild(cls("div", "pm-active", "✅ Your Premium is active until " + new Date(d.until).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })));
         }
@@ -84,11 +77,16 @@
             var paintPlans = function () { Array.prototype.forEach.call(prow.children, function (x) { var on = x.__id === selPlan.id; x.style.borderColor = on ? "#a5b4fc" : "rgba(165,180,252,.35)"; x.style.background = on ? "rgba(99,102,241,.2)" : "transparent"; x.setAttribute("aria-pressed", on ? "true" : "false"); }); };
             PLANS.forEach(function (p) {
                 var pb = cls("button", "pm-plan"); pb.type = "button"; pb.__id = p.id;
-                pb.style.cssText = "cursor:pointer;text-align:center;padding:10px 6px;border-radius:12px;border:1.5px solid rgba(165,180,252,.35);background:transparent;color:inherit;font:inherit;line-height:1.3";
+                pb.style.cssText = "position:relative;cursor:pointer;text-align:center;padding:16px 6px 12px;border-radius:12px;border:1.5px solid rgba(165,180,252,.35);background:transparent;color:inherit;font:inherit;line-height:1.3";
                 var save = Math.round(100 - (Number(p.usd) / (baseP * p.days)) * 100);
                 pb.appendChild(cls("div", "", p.label));
-                var pr = cls("div", "", "$" + p.usd); pr.style.cssText = "font-weight:800;font-size:17px"; pb.appendChild(pr);
-                var sv = cls("div", "", save > 0 ? "Save " + save + "%" : " "); sv.style.cssText = "font-size:12px;opacity:.75;min-height:15px"; pb.appendChild(sv);
+                var pr = cls("div", "", "$" + p.usd); pr.style.cssText = "font-weight:800;font-size:18px"; pb.appendChild(pr);
+                if (save > 0) {
+                    // red discount tag on the top edge of the card
+                    var tag = cls("span", "pm-save", save + "% off");
+                    tag.style.cssText = "position:absolute;top:-10px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:800;color:#fff;background:linear-gradient(135deg,#ff4d5e,#e11d2e);box-shadow:0 3px 10px rgba(225,29,46,.45)";
+                    pb.appendChild(tag);
+                }
                 pb.addEventListener("click", function () {
                     selPlan = p; paintPlans();
                     priceEls.forEach(function (f) { f(); });
