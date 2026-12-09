@@ -1202,6 +1202,8 @@ uploadProgressUI.status.textContent =
         uploadProgressUI.status.textContent =
     "Translation failed: " + error.message;
 
+        if (isQuotaError(error) && uploadProgressUI.status.parentNode) { addOwnKeyBox(uploadProgressUI.status.parentNode); }
+
         console.error(
             "UPLOAD TRANSLATION ERROR:",
             error
@@ -3194,6 +3196,8 @@ async function selectSubtitle(
 
             `;
 
+            if (isQuotaError(error)) { addOwnKeyBox(searchResults.querySelector(".translation-status")); }
+
         }
 
     }
@@ -3204,6 +3208,31 @@ async function selectSubtitle(
 // ========================================================
 // TRANSLATE CHUNKS
 // ========================================================
+
+// When the site's free AI quota is used up: let the visitor continue with their OWN free Gemini key (kept only in this browser; the server uses it only when its own quota is out).
+function addOwnKeyBox(parent) {
+    try {
+        if (!parent || parent.querySelector(".ownkey-box")) { return; }
+        const OK = /^[A-Za-z0-9._\-]{20,200}$/;
+        let have = ""; try { have = localStorage.getItem("sinsubz_gemini_key") || ""; } catch (e) { /* none */ }
+        const box = document.createElement("div");
+        box.className = "ownkey-box";
+        box.style.cssText = "margin:14px auto 0;max-width:560px;text-align:left;padding:14px;border-radius:14px;border:1px solid rgba(165,180,252,.35);background:rgba(99,102,241,.08)";
+        box.innerHTML = "<b>Keep going with your own free Gemini key</b>" +
+            "<p style=\"margin:6px 0 10px;font-size:13.5px;opacity:.85;line-height:1.5\">" + (OK.test(have) ? "A key is already saved in this browser (…" + have.slice(-4) + "), but it did not work. Paste a new one below." : "Get a free key from Google AI Studio, paste it here and press Translate again. The key stays only in this browser and is used only when the site's quota is out.") + "</p>" +
+            "<p style=\"margin:0 0 10px;font-size:13.5px\"><a href=\"https://aistudio.google.com/apikey\" target=\"_blank\" rel=\"noopener\" style=\"color:#a5b4fc\">Get a free key</a></p>" +
+            "<div style=\"display:flex;gap:8px;flex-wrap:wrap\"><input type=\"password\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"Paste your key\" style=\"flex:1 1 220px;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:inherit\">" +
+            "<button type=\"button\" style=\"padding:10px 16px;border-radius:12px;cursor:pointer\">Save key</button></div><p class=\"ownkey-msg\" style=\"margin:8px 0 0;font-size:13.5px;min-height:18px\"></p>";
+        const inp = box.querySelector("input"), msg = box.querySelector(".ownkey-msg");
+        box.querySelector("button").addEventListener("click", function () {
+            const k = inp.value.trim();
+            if (!OK.test(k)) { msg.style.color = "#fca5a5"; msg.textContent = "That does not look like a key. Copy the whole key from Google AI Studio."; return; }
+            try { localStorage.setItem("sinsubz_gemini_key", k); inp.value = ""; msg.style.color = "#86efac"; msg.textContent = "Saved. Press Translate again, finished parts are kept."; } catch (e) { msg.style.color = "#fca5a5"; msg.textContent = "This browser would not save it."; }
+        });
+        parent.appendChild(box);
+    } catch (e) { /* the box is only a help */ }
+}
+function isQuotaError(error) { return !!(error && (error.quotaExhausted || /daily capacity/i.test(String(error.message || "")))); }
 
 // Premium offer right after a translation (also when a saved Sinhala subtitle was reused). One popup per finish.
 let premiumOfferTimer = null;
