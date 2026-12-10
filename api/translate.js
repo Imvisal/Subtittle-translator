@@ -1056,7 +1056,14 @@ ${JSON.stringify(inputItems)}
                         const hit = byKey.get(stockKey(language, style, it.text));
                         if (hit) { translationMap.set(it.index, hit); } else if (isStock(it.text)) { stockNew.push(it); } else { learnNew.push(it); }
                     }
-                    if (translationMap.size) { pending = input.filter(it => !translationMap.has(it.index)); }
+                    if (translationMap.size) {
+                        pending = input.filter(it => !translationMap.has(it.index));
+                        // admin panel (Translations tab): how many lines the saved phrase list answered today, each one saved from the AI (best effort)
+                        try {
+                            const pday = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+                            gR.redis([["HINCRBY", "stats:d:" + pday, "phrhit", translationMap.size], ["EXPIRE", "stats:d:" + pday, 120 * 86400]]).catch(() => null);
+                        } catch (e) { /* ignore */ }
+                    }
                 }
             }
         } catch (e) { /* the cache is only a saving: translate everything normally */ }

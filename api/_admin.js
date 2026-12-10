@@ -205,6 +205,7 @@ async function overview(req, res) {
                 users: Number(r[13 + i * 2]) || 0,
                 newUsers: users.filter(u => u.first >= from && u.first < to).length,
                 libHit: Number(h.libhit) || 0,
+                phrHit: Number(h.phrhit) || 0,
                 libMiss: Number(h.libmiss) || 0
             };
         }).reverse();

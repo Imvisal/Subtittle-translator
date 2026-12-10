@@ -375,6 +375,13 @@
             ? ("Last 14 days: " + fmt(hits) + " of " + fmt(hits + miss) + " lookups found a saved translation (" + Math.round(hits / (hits + miss) * 100) + "%). Each one saved an AI call.")
             : "No lookups recorded yet.";
 
+        // saved phrase list: lines answered from the list instead of the AI
+        var ph = d.daily.reduce(function (a, x) { return a + (x.phrHit || 0); }, 0), phToday = d.daily.length ? (d.daily[d.daily.length - 1].phrHit || 0) : 0;
+        chart($("chartP"), d.daily, "phrHit");
+        $("phrNote").textContent = ph
+            ? ("Last 14 days: " + fmt(ph) + " lines came from the saved phrase list (today " + fmt(phToday) + "). None of them used AI quota.")
+            : "Nothing counted yet. It starts counting from the next translation.";
+
         // inbox + comments
         $("inboxTitle").textContent = "Inbox (" + d.inbox.unread + " unread of " + fmt(d.inbox.total) + ")";
         var ib = $("inboxList"); ib.textContent = "";
