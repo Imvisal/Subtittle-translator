@@ -546,7 +546,7 @@ function pageHtml(d) {
             director: !isTv && d.by && d.by.length ? d.by.map(n => ({ "@type": "Person", name: n })) : undefined,
             duration: !isTv && d.runtime ? "PT" + d.runtime + "M" : undefined,
             trailer: d.trailer && d.year ? { "@type": "VideoObject", name: d.title + " trailer", description: "Official trailer of " + d.title + ".",
-                thumbnailUrl: "https://img.youtube.com/vi/" + d.trailer + "/hqdefault.jpg", embedUrl: "https://www.youtube.com/embed/" + d.trailer, uploadDate: d.year + "-01-01" } : undefined },
+                thumbnailUrl: "https://img.youtube.com/vi/" + d.trailer + "/hqdefault.jpg", embedUrl: "https://www.youtube.com/embed/" + d.trailer, uploadDate: d.year + "-01-01T00:00:00+00:00" } : undefined },
         { "@type": "BreadcrumbList", itemListElement: [
             { "@type": "ListItem", position: 1, name: "SinSubz", item: SITE + "/" },
             { "@type": "ListItem", position: 2, name: crumbName + " Sinhala subtitles", item: SITE + "/#readyTitles" },
