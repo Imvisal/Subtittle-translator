@@ -184,4 +184,15 @@ async function adminAct(req, res, act) {
     return res.status(200).json({ ok: !!r.ok, error: r.ok ? "" : (r.description || "Telegram refused it (send /start to the bot first)") });
 }
 
-module.exports = { bump, bumpMail, bumpAuto, sendIfDue, adminAct, collect, format };
+// a short note to the owner's linked Telegram chat (premium requests etc.). Never throws; true when sent.
+async function tell(html) {
+    try {
+        if (!process.env.TG_BOT_TOKEN) { return false; }
+        const chat = await ownerChat();
+        if (!chat) { return false; }
+        const r = await tgSend(chat, String(html).slice(0, 3500));
+        return !!r.ok;
+    } catch (e) { return false; }
+}
+
+module.exports = { tell, bump, bumpMail, bumpAuto, sendIfDue, adminAct, collect, format };

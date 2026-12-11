@@ -56,6 +56,7 @@ async function send(m, s, e, info, head) {
 async function postNew(m, s, e) {
     try {
         if (!ready() || !hasRedis() || !m || !m.id || !m.t) { return; }
+        if (m.type === "tv") { return; }      // a series is posted only when a season / the whole series is complete (postSeasonDone)
         const key = "tg:p:" + m.id + ":" + (m.type === "tv" ? (Number(s) || 0) : 0);
         const [ok] = await redis([["SET", key, "1", "EX", String(60 * 86400), "NX"]]);
         if (ok !== "OK") { return; }

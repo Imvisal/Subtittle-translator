@@ -630,6 +630,14 @@ async function planSubmit(req, res) {
             (isCrypto ? "A new CRYPTO Premium request is waiting. Check the transaction on the blockchain explorer (amount, address, network).\n\nName: " : "A new Premium request is waiting.\n\nName: ") + rec.name + "\nEmail: " + rec.email + (isCrypto ? "\nNetwork: " + netName + "\nTxID: " : "\nReference: ") + rec.ref +
             "\nPlan: " + planPick.label + " (USD " + planPick.usd + ", " + planPick.days + " days)\nTime: " + new Date(rec.t).toISOString() + "\n\nCheck your bank, then approve or reject it here:\nhttps://sinsubs.site/admin.html (Premium tab)\n"
         );
+        try {
+            const h = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            await require("./_daily.js").tell("👑 <b>New Premium request</b>\n" +
+                "💳 Method: <b>" + (isCrypto ? "Crypto" + (netName ? " (" + h(netName) + ")" : "") : "Bank transfer") + "</b>\n" +
+                "👤 " + h(rec.name || rec.email) + (rec.name && rec.email ? " · " + h(rec.email) : "") + "\n" +
+                "📦 " + h(planPick.label) + " · USD " + h(planPick.usd) + " · " + h(planPick.days) + " days\n" +
+                "🧾 Ref: " + h(ref) + "\n\n" + (isCrypto ? "Check the transaction on the explorer, then approve:" : "Check your bank, then approve:") + "\nhttps://sinsubs.site/admin");
+        } catch (e) { /* the Telegram note is only a bonus */ }
         return res.status(200).json({ ok: true });
     } catch (e) {
         return res.status(500).json({ error: "Could not send. Try again." });
@@ -718,6 +726,10 @@ async function paypalCapture(res, who, key, b) {
         await logActivity("premium", "Premium (PayPal): " + (rec.name || rec.email)).catch(() => null);
         await pushNotif(key, { type: "premium", title: "Premium activated 👑", body: "Thank you! Your Premium plan is active until " + new Date(until).toISOString().slice(0, 10) + "." }).catch(() => null);
         await mailPremium(rec);
+        try {
+            const h = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            await require("./_daily.js").tell("👑 <b>Premium paid (PayPal)</b>\n💳 Method: <b>PayPal</b> (activated automatically)\n👤 " + h(rec.name || rec.email) + "\n📦 " + h(plan.label) + " · USD " + h(plan.usd) + " · " + h(plan.days) + " days");
+        } catch (e) { /* the Telegram note is only a bonus */ }
         await notifyOwner("SinSubz: PayPal Premium payment from " + (rec.name || rec.email), "USD " + plan.usd + " (" + plan.label + ") received through PayPal.\n\nName: " + rec.name + "\nEmail: " + rec.email + "\nOrder: " + id + "\nPremium until: " + new Date(until).toISOString().slice(0, 10) + "\n").catch(() => null);
         return res.status(200).json({ ok: true, until: until });
     } catch (e) {
