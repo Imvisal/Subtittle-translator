@@ -5,6 +5,7 @@
 (function () {
     if (/^(capacitor|file|app):/.test(location.protocol) || !document.body) { return; }
     var p = location.pathname.toLowerCase();
+    if (!window.__sinsubzSnow && !document.querySelector('script[src^="snow.js"],script[src^="/snow.js"]')) { var sn = document.createElement("script"); sn.src = "/snow.js?v=1"; sn.async = true; document.body.appendChild(sn); }   // December snowfall (website only)
     if (/^\/(admin|login|ad-box|google|index)/.test(p) || p === "/" || document.getElementById("homeBg")) { return; }
     if (document.getElementById("szFooter")) { return; }
 
