@@ -1313,9 +1313,9 @@ ${JSON.stringify(inputItems)}
             try {
                 const gL = require("./_google");
                 const ks = Array.from(new Set(learnNew.map(it => stockKey(language, style, it.text))));
-                const cnt = (await Promise.race([gL.redis(ks.map(k => ["HINCRBY", "lc:freq", k, 1]).concat([["EXPIRE", "lc:freq", 60 * 86400]])), new Promise(r => setTimeout(() => r(null), 1200))])) || [];
+                const cnt = (await Promise.race([gL.redis(ks.map(k => ["HINCRBY", "lc:freq", k, 1]).concat([["EXPIRE", "lc:freq", 120 * 86400]])), new Promise(r => setTimeout(() => r(null), 1200))])) || [];
                 const sets = [];
-                ks.forEach((k, i) => { if (Number(cnt[i]) >= LEARN_AFTER) { const it = learnNew.find(x => stockKey(language, style, x.text) === k), v = it && translationMap.get(it.index); if (v && v.length <= 80) { sets.push(["SET", k, v, "EX", 60 * 86400, "NX"]); } } });
+                ks.forEach((k, i) => { if (Number(cnt[i]) >= LEARN_AFTER) { const it = learnNew.find(x => stockKey(language, style, x.text) === k), v = it && translationMap.get(it.index); if (v && v.length <= 80) { sets.push(["SET", k, v, "EX", 120 * 86400, "NX"]); } } });
                 if (sets.length) { await Promise.race([gL.redis(sets), new Promise(r => setTimeout(r, 1200))]); }
             } catch (e) { /* ignore */ }
         }

@@ -748,9 +748,9 @@ module.exports = async function ready(req, res) {
             for (let i = 0; i < 40; i++) {
                 const r = (await redis([["SCAN", cur, "MATCH", "lc:si:*", "COUNT", 500]]))[0] || ["0", []];
                 cur = String(r[0]); keys = keys.concat(r[1] || []);
-                if (cur === "0" || keys.length >= 1000) { break; }
+                if (cur === "0" || keys.length >= 3000) { break; }
             }
-            keys = keys.slice(0, 1000);
+            keys = keys.slice(0, 3000);
             const vals = keys.length ? ((await redis([["MGET"].concat(keys)]))[0] || []) : [];
             const learned = keys.map((k, i) => ({ k: k.replace(/^lc:si:[a-z]+:/, ""), st: (/^lc:si:([a-z]+):/.exec(k) || [])[1] || "", v: vals[i] || "" }));
             const fr = (await redis([["HGETALL", "lc:freq"]]))[0] || [];
