@@ -47,6 +47,11 @@ module.exports = async function runnerCron(req, res) {
         headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "sinsubz-cron", "Content-Type": "application/json" },
         signal: AbortSignal.timeout(8000)
     }, opt || {}));
+    // GitHub's own reason is shown with the status, so a 403 / 401 says what is wrong with the token
+    const ghMsg = async r => {
+        let m = ""; try { m = String((await r.json()).message || "").slice(0, 160); } catch (e) { /* no body */ }
+        return "GitHub answered " + r.status + (m ? ": " + m : "") + ((r.status === 403 || r.status === 401) ? ". Check GITHUB_DISPATCH_TOKEN: it must belong to the owner of " + repo + " and have Actions: Read and write on it" : "");
+    };
     const active = async () => {
         const out = [];
         for (const wf of ["auto-translate.yml", "auto-films.yml"]) {       // the series run and the separate films run
@@ -96,14 +101,14 @@ module.exports = async function runnerCron(req, res) {
             if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going" }); }
             try { await g.redis([["DEL", "aq:stop", "aq:only"], ["SET", "aq:manual", "1", "EX", "5700"]]); } catch (e) { /* ignore */ }   // "Run films now": no quota reserve for ~95 minutes (like Run now)
             const r = await gh("/actions/workflows/auto-films.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
-            if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-films.yml is not in the runner repo yet" : "GitHub answered " + r.status }); }
+            if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-films.yml is not in the runner repo yet" : await ghMsg(r) }); }
             return res.status(200).json({ ok: true, started: true });
         }
         if (act === "startgaps") {
             if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going" }); }
             try { await g.redis([["DEL", "aq:stop", "aq:only", "aq:gapnew"], ["SET", "aq:manual", "1", "EX", "5700"]]); } catch (e) { /* ignore */ }
             const r = await gh("/actions/workflows/auto-gaps.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
-            if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-gaps.yml is not in the runner repo yet" : "GitHub answered " + r.status }); }
+            if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-gaps.yml is not in the runner repo yet" : await ghMsg(r) }); }
             return res.status(200).json({ ok: true, started: true });
         }
         if (act === "startnew") {
@@ -111,7 +116,7 @@ module.exports = async function runnerCron(req, res) {
             if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going" }); }
             try { await g.redis([["DEL", "aq:stop", "aq:only"], ["SET", "aq:manual", "1", "EX", "5700"], ["SET", "aq:gapnew", "1", "EX", "5700"]]); } catch (e) { /* ignore */ }
             const r = await gh("/actions/workflows/auto-gaps.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
-            if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-gaps.yml is not in the runner repo yet" : "GitHub answered " + r.status }); }
+            if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-gaps.yml is not in the runner repo yet" : await ghMsg(r) }); }
             return res.status(200).json({ ok: true, started: true });
         }
         if (act === "startone") {
@@ -121,7 +126,7 @@ module.exports = async function runnerCron(req, res) {
             if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going. Stop it first, or wait." }); }
             try { await g.redis([["DEL", "aq:stop"], ["SET", "aq:manual", "1", "EX", "3900"], ["SET", "aq:all", "1", "EX", "3900"], ["SET", "aq:only", imdb, "EX", "3900"]]); } catch (e) { /* ignore */ }
             const r = await gh("/actions/workflows/auto-translate.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { source: "manual" } }) });
-            if (r.status !== 204) { return res.status(502).json({ error: "GitHub answered " + r.status }); }
+            if (r.status !== 204) { return res.status(502).json({ error: await ghMsg(r) }); }
             return res.status(200).json({ ok: true, started: true });
         }
         if (act === "startfilmlist") {
@@ -129,7 +134,7 @@ module.exports = async function runnerCron(req, res) {
             // "Run films list": only the films of the Auto list (aq:only = "@films", read by the runner)
             try { await g.redis([["DEL", "aq:stop"], ["SET", "aq:manual", "1", "EX", "3900"], ["SET", "aq:all", "1", "EX", "3900"], ["SET", "aq:only", "@films", "EX", "3900"]]); } catch (e) { /* ignore */ }
             const r = await gh("/actions/workflows/auto-translate.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { source: "manual" } }) });
-            if (r.status !== 204) { return res.status(502).json({ error: "GitHub answered " + r.status }); }
+            if (r.status !== 204) { return res.status(502).json({ error: await ghMsg(r) }); }
             return res.status(200).json({ ok: true, started: true });
         }
         if (act === "startall") {
@@ -137,14 +142,14 @@ module.exports = async function runnerCron(req, res) {
             // "Run whole list": the series run, but it also translates the films of the list (flag aq:all, read by the runner)
             try { await g.redis([["DEL", "aq:stop"], ["SET", "aq:manual", "1", "EX", "3900"], ["SET", "aq:all", "1", "EX", "3900"], ["DEL", "aq:only"]]); } catch (e) { /* ignore */ }
             const r = await gh("/actions/workflows/auto-translate.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { source: "manual" } }) });
-            if (r.status !== 204) { return res.status(502).json({ error: "GitHub answered " + r.status }); }
+            if (r.status !== 204) { return res.status(502).json({ error: await ghMsg(r) }); }
             return res.status(200).json({ ok: true, started: true });
         }
         if (act === "start") {
             if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going" }); }
             try { await g.redis([["DEL", "aq:stop", "aq:all", "aq:only"], ["SET", "aq:manual", "1", "EX", "3900"]]); } catch (e) { /* ignore */ }   // "Run now": no quota limit for ~65 minutes
             const r = await gh("/actions/workflows/auto-translate.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { source: "manual" } }) });
-            if (r.status !== 204) { return res.status(502).json({ error: "GitHub answered " + r.status }); }
+            if (r.status !== 204) { return res.status(502).json({ error: await ghMsg(r) }); }
             return res.status(200).json({ ok: true, started: true });
         }
 
@@ -155,7 +160,7 @@ module.exports = async function runnerCron(req, res) {
             body: JSON.stringify({ ref: "main", inputs: { source: "cron" } }),
             signal: AbortSignal.timeout(8000)
         });
-        if (r.status !== 204) { return res.status(502).json({ error: "GitHub answered " + r.status }); }
+        if (r.status !== 204) { return res.status(502).json({ error: await ghMsg(r) }); }
         // every day: look for new episodes / seasons of Ready series (time-boxed; the 20 h rule spreads it over the two daily calls).
         // The second call of the day (after the Gemini reset) also starts the gap filler for ONLY that list, once a day.
         try {
