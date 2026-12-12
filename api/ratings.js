@@ -143,11 +143,32 @@ module.exports = async function handler(req, res) {
             Array.from({ length: Math.min(PARALLEL, todo.length) }, worker)
         );
 
+        // OMDb out of requests (its free key allows ~1000 a day): use the TMDB score for those titles instead, labelled TMDB
+        const tmdbKey = process.env.TMDB_API_KEY;
+        if (unknown.length && tmdbKey) {
+            const left = unknown.slice();
+            async function tmdbWorker() {
+                while (left.length) {
+                    const id = left.shift();
+                    try {
+                        const r = await fetch("https://api.themoviedb.org/3/find/" + id + "?external_source=imdb_id&api_key=" + encodeURIComponent(tmdbKey), { signal: AbortSignal.timeout(5000) });
+                        const d = await r.json();
+                        const hit = ((d.movie_results || [])[0]) || ((d.tv_results || [])[0]);
+                        if (hit && Number(hit.vote_count) >= 10 && Number(hit.vote_average) > 0) {
+                            ratings[id] = { rating: Number(hit.vote_average).toFixed(1), votes: String(hit.vote_count), src: "tmdb" };
+                            unknown.splice(unknown.indexOf(id), 1);
+                        }
+                    } catch (e) { /* stays unknown */ }
+                }
+            }
+            await Promise.all(Array.from({ length: Math.min(PARALLEL, left.length) }, tmdbWorker));
+        }
+
         if (R && todo.length) {
             try {
                 const cmds = [];
                 todo.forEach((id) => {
-                    if (ratings[id]) { cmds.push(["SET", "imdb:r:" + id, JSON.stringify(ratings[id]), "EX", 30 * 86400]); }
+                    if (ratings[id]) { cmds.push(["SET", "imdb:r:" + id, JSON.stringify(ratings[id]), "EX", (ratings[id].src === "tmdb" ? 2 : 30) * 86400]); }
                     else if (unknown.indexOf(id) === -1) { cmds.push(["SET", "imdb:r:" + id, "-", "EX", 2 * 86400]); }
                 });
                 if (cmds.length) { await Promise.race([R.redis(cmds), new Promise((r) => setTimeout(r, 1500))]); }

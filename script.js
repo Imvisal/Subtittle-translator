@@ -1549,11 +1549,13 @@ function fillImdbSlot(slot, info) {
         return;
     }
 
+    const srcName = info.src === "tmdb" ? "TMDB" : "IMDb";
+
     slot.innerHTML =
-        "<b>IMDb</b><em>" + escapeHTML(info.rating) + "</em>";
+        "<b>" + srcName + "</b><em>" + escapeHTML(info.rating) + "</em>";
 
     slot.title =
-        "IMDb rating " + info.rating + "/10" +
+        srcName + " rating " + info.rating + "/10" +
         (info.votes ? " (" + info.votes + " votes)" : "");
 
     slot.classList.add("has-rating");

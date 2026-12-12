@@ -455,12 +455,24 @@
             var h = el("h3", "", title + " (" + rows.length + ")"); h.style.cssText = "margin:14px 0 6px;font-size:15px"; out.appendChild(h);
             var box = el("div"); box.style.cssText = "max-height:260px;overflow:auto;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.7";
             box.textContent = rows.length ? "" : "Nothing here yet.";
-            rows.slice(0, 400).forEach(function (r) { box.appendChild(el("div", "", r)); });
+            rows.slice(0, 400).forEach(function (r) {
+                if (typeof r === "string") { box.appendChild(el("div", "", r)); return; }
+                var line = el("div"); line.style.cssText = "display:flex;gap:8px;align-items:flex-start;justify-content:space-between";
+                var tx = el("span", "", r.text); tx.style.cssText = "min-width:0;word-break:break-word";
+                var rm = el("button", "ghost mini danger", "Remove"); rm.type = "button"; rm.style.flex = "0 0 auto";
+                rm.addEventListener("click", function () {
+                    rm.disabled = true;
+                    fetch("/api/stats?ready=lcdel&st=" + encodeURIComponent(r.st) + "&k=" + encodeURIComponent(r.k), { headers: { "x-admin-key": KEY }, cache: "no-store" })
+                        .then(function (x) { if (!x.ok) { throw new Error("x"); } lcData.learned = lcData.learned.filter(function (y) { return !(y.k === r.k && y.st === r.st); }); renderLc(); })
+                        .catch(function () { rm.disabled = false; window.alert("Could not remove it."); });
+                });
+                line.appendChild(tx); line.appendChild(rm); box.appendChild(line);
+            });
             if (rows.length > 400) { box.appendChild(el("div", "", "... and " + (rows.length - 400) + " more (use the search)")); }
             out.appendChild(box);
         }
         function f(a) { return q ? a.filter(function (x) { return x.toLowerCase().indexOf(q) !== -1; }) : a; }
-        sec("Learned", f(lcData.learned.map(function (x) { return x.k + "  →  " + x.v; })));
+        sec("Learned", lcData.learned.filter(function (x) { return !q || (x.k + " " + x.v).toLowerCase().indexOf(q) !== -1; }).map(function (x) { return { text: x.k + "  →  " + x.v, k: x.k, st: x.st }; }));
         sec("Waiting to be learned (seen so far)", f(lcData.waiting.map(function (x) { return x.k + "  ×" + x.c; })));
         sec("Fixed list", f(lcData.stock));
     }

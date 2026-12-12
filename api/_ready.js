@@ -760,6 +760,17 @@ module.exports = async function ready(req, res) {
             return res.status(200).json({ stock, learned, waiting: waiting.slice(0, 100) });
         }
 
+        if (act === "lcdel" && req.method === "GET") {
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const st = String(req.query.st || ""), kk = String(req.query.k || "");
+            if (!/^[a-z]{1,20}$/.test(st) || !kk || kk.length > 120) { return res.status(400).json({ error: "Bad request" }); }
+            const full = "lc:si:" + st + ":" + kk;
+            // forget it and make it very hard to be learned again (the seen-counter starts far below zero)
+            await redis([["DEL", full], ["HSET", "lc:freq", full, -1000]]);
+            return res.status(200).json({ ok: true });
+        }
+
         if (act === "dlstats" && req.method === "GET") {
             res.setHeader("Cache-Control", "no-store");
             if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
