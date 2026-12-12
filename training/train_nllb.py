@@ -47,6 +47,10 @@ print(f"pairs: {len(pairs)}  train: {len(train)}  test: {len(test)}")
 tok = AutoTokenizer.from_pretrained(a.model, src_lang=SRC, tgt_lang=TGT)
 model = AutoModelForSeq2SeqLM.from_pretrained(a.model)
 dev = "cuda" if torch.cuda.is_available() else "cpu"
+try:
+    model.generation_config.max_length = None   # silences the max_length / max_new_tokens warning
+except Exception:
+    pass
 
 
 def translate(lines, bs=32):
@@ -78,11 +82,17 @@ def enc(batch):
 
 
 ds = Dataset.from_dict({"en": [e for e, _ in train], "si": [s for _, s in train]}).map(enc, batched=True, remove_columns=["en", "si"])
-args = Seq2SeqTrainingArguments(
-    output_dir=a.out, per_device_train_batch_size=a.batch, gradient_accumulation_steps=2,
-    learning_rate=5e-5, num_train_epochs=a.epochs, warmup_ratio=0.03, weight_decay=0.01,
-    fp16=torch.cuda.is_available(), logging_steps=100, save_strategy="no",
-    report_to=[], predict_with_generate=False)
+import inspect
+_kw = dict(output_dir=a.out, per_device_train_batch_size=a.batch, gradient_accumulation_steps=2,
+           learning_rate=5e-5, num_train_epochs=a.epochs, weight_decay=0.01,
+           fp16=torch.cuda.is_available(), logging_steps=100, save_strategy="no", report_to="none")
+_ok = inspect.signature(Seq2SeqTrainingArguments.__init__).parameters
+# newer transformers versions renamed / removed some options: keep only what this version knows
+if "warmup_ratio" in _ok:
+    _kw["warmup_ratio"] = 0.03
+elif "warmup_steps" in _ok:
+    _kw["warmup_steps"] = 0.03
+args = Seq2SeqTrainingArguments(**{k: v for k, v in _kw.items() if k in _ok})
 Seq2SeqTrainer(model=model, args=args, train_dataset=ds, data_collator=DataCollatorForSeq2Seq(tok, model=model)).train()
 
 after = score("after training")
