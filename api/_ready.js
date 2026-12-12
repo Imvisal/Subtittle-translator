@@ -745,12 +745,12 @@ module.exports = async function ready(req, res) {
             if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
             const stock = Array.from(require("./translate.js").STOCK_PHRASES).sort();
             let cur = "0", keys = [];
-            for (let i = 0; i < 40; i++) {
+            for (let i = 0; i < 80; i++) {
                 const r = (await redis([["SCAN", cur, "MATCH", "lc:si:*", "COUNT", 500]]))[0] || ["0", []];
                 cur = String(r[0]); keys = keys.concat(r[1] || []);
-                if (cur === "0" || keys.length >= 3000) { break; }
+                if (cur === "0" || keys.length >= 10000) { break; }
             }
-            keys = keys.slice(0, 3000);
+            keys = keys.slice(0, 10000);
             const vals = keys.length ? ((await redis([["MGET"].concat(keys)]))[0] || []) : [];
             const learned = keys.map((k, i) => ({ k: k.replace(/^lc:si:[a-z]+:/, ""), st: (/^lc:si:([a-z]+):/.exec(k) || [])[1] || "", v: vals[i] || "" }));
             const fr = (await redis([["HGETALL", "lc:freq"]]))[0] || [];
