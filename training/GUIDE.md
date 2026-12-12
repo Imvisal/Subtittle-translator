@@ -16,7 +16,7 @@ Only ONE file has to be copied by hand: `train-own-model.yml`.
 1. Kaggle: sign up, verify the phone number (Settings -> Phone), then Settings -> API -> **Create New Token**.
 2. Runner repo -> Settings -> Secrets and variables -> Actions -> add:
    - `KAGGLE_USERNAME` = your Kaggle username
-   - `KAGGLE_KEY` = the key from the token
+   - `KAGGLE_API_TOKEN` = the token (Kaggle now gives one single token; the older `KAGGLE_KEY` from kaggle.json works too)
    - `ADMIN_KEY` = the admin key (already there for the backup)
    - `CODE_TOKEN` = already there for the backup (lets the job read the website repo)
 3. Runner repo -> add file `.github/workflows/train-own-model.yml` (paste the content of `runner-workflows/train-own-model.yml`).
