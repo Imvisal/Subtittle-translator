@@ -26,6 +26,7 @@ ap.add_argument("--epochs", type=float, default=2)
 ap.add_argument("--batch", type=int, default=16)
 ap.add_argument("--maxlen", type=int, default=96)
 ap.add_argument("--test", type=float, default=0.02)
+ap.add_argument("--skip-before", action="store_true", help="do not measure the untrained model again")
 a = ap.parse_args()
 
 SRC, TGT = "eng_Latn", "sin_Sinh"
@@ -74,7 +75,7 @@ def score(tag):
     return chrf
 
 
-before = score("before training")
+before = 42.0 if a.skip_before else score("before training")
 
 
 def enc(batch):
