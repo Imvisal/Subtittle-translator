@@ -121,6 +121,7 @@
         <nav class="tabbar" id="tabbar" aria-label="Admin sections">
             <button type="button" class="tab on" data-go="overview">Overview</button>
             <button type="button" class="tab" data-go="health">Translations</button>
+            <button type="button" class="tab" data-go="own">Own translator</button>
             <button type="button" class="tab" data-go="users">Users</button>
             <button type="button" class="tab" data-go="premium">Premium <span class="tabn" id="tabnPrem" hidden></span></button>
             <button type="button" class="tab" data-go="auto">Auto <span class="tabn" id="tabnAuto" hidden></span></button>
@@ -192,21 +193,12 @@
 
         <div class="two">
             <div class="card"><h2>Saved translations re-used (per day)</h2><div class="chart u" id="chartL"></div><p class="empty" id="libNote"></p></div>
-            <div class="card"><h2>Saved phrase list: lines re-used (per day)</h2><div class="chart u" id="chartP"></div><p class="empty" id="phrNote"></p></div>
             <div class="card">
                 <h2>Health check</h2>
                 <button class="ghost" id="runCheck" type="button">Run check now</button>
                 <ul class="list" id="checkList" style="margin-top:10px"></ul>
             </div>
         </div>
-
-            <div class="card">
-                <h2>Saved phrase list</h2>
-                <p class="muted" style="margin:0 0 10px">Short lines that are translated once and reused, so they cost no AI quota. "Fixed list" is built in. "Learned" lines were seen 3 times and saved for 120 days. "Waiting" lines are counted but not saved yet.</p>
-                <div class="row" style="gap:8px;flex-wrap:wrap"><button id="lcGo" type="button">Show the list</button><input id="lcFind" type="search" placeholder="Search" style="flex:1 1 180px;min-width:0"></div>
-                <p class="empty" id="lcMsg"></p>
-                <div id="lcOut"></div>
-            </div>
 
             <div class="card">
                 <h2>Database backup</h2>
@@ -217,6 +209,22 @@
                 </div>
                 <p class="empty" id="bkMsg"></p>
             </div>
+        </div>
+
+        <div class="tabpane" data-tab="own" hidden>
+            <div class="card">
+                <h2>Own translator</h2>
+                <p class="muted" style="margin:0">Everything the AI translates is saved here so we need it less and less. Later this will also hold the English &rarr; Sinhala pairs for training our own model.</p>
+            </div>
+            <div class="card"><h2>Saved phrase list: lines re-used (per day)</h2><div class="chart u" id="chartP"></div><p class="empty" id="phrNote"></p></div>
+            <div class="card">
+                <h2>Saved phrase list</h2>
+                <p class="muted" style="margin:0 0 10px">Short lines that are translated once and reused, so they cost no AI quota. "Fixed list" is built in. "Learned" lines were seen 3 times and saved for 120 days. "Waiting" lines are counted but not saved yet.</p>
+                <div class="row" style="gap:8px;flex-wrap:wrap"><button id="lcGo" type="button">Show the list</button><input id="lcFind" type="search" placeholder="Search" style="flex:1 1 180px;min-width:0"></div>
+                <p class="empty" id="lcMsg"></p>
+                <div id="lcOut"></div>
+            </div>
+
         </div>
 
         <div class="tabpane" data-tab="users" hidden>
@@ -491,7 +499,7 @@
 
     </div>
 </main>
-<script src="admin.js?v=5"></script>
+<script src="admin.js?v=6"></script>
 <script>
 (function () {
     // a second horizontal scrollbar ABOVE each wide table, kept in sync with the one below
