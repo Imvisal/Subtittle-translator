@@ -216,6 +216,14 @@
                 <h2>Own translator</h2>
                 <p class="muted" style="margin:0">Everything the AI translates is saved here so we need it less and less. Later this will also hold the English &rarr; Sinhala pairs for training our own model.</p>
             </div>
+            <div class="card">
+                <h2>Training data for our own model</h2>
+                <p class="muted" style="margin:0 0 10px">Every new English line the AI translates in the natural style is saved here as a pair. The target is 100,000 pairs for a first model. A small share is kept aside for testing, so we can compare the model with the AI before we use it.</p>
+                <div class="bars"><div class="bar" style="height:14px;border-radius:99px;background:rgba(127,127,127,.2);overflow:hidden"><div id="tmBar" style="height:100%;width:0;background:var(--acc)"></div></div></div>
+                <p style="margin:8px 0" id="tmTxt">Loading...</p>
+                <div class="row" style="gap:8px;flex-wrap:wrap"><button id="tmGo" type="button" class="ghost">Download pairs (JSONL)</button></div>
+                <p class="empty" id="tmMsg"></p>
+            </div>
             <div class="card"><h2>Saved phrase list: lines re-used (per day)</h2><div class="chart u" id="chartP"></div><p class="empty" id="phrNote"></p></div>
             <div class="card">
                 <h2>Saved phrase list</h2>
@@ -499,7 +507,7 @@
 
     </div>
 </main>
-<script src="admin.js?v=6"></script>
+<script src="admin.js?v=8"></script>
 <script>
 (function () {
     // a second horizontal scrollbar ABOVE each wide table, kept in sync with the one below

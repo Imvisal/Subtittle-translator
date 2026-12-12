@@ -476,6 +476,29 @@
         sec("Waiting to be learned (seen so far)", f(lcData.waiting.map(function (x) { return x.k + "  ×" + x.c; })));
         sec("Fixed list", f(lcData.stock));
     }
+    function loadTm() {
+        var t = $("tmTxt"); if (!t) { return; }
+        fetch("/api/stats?ready=tmstat", { headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+            var pct = Math.min(100, Math.round((d.pairs || 0) / (d.target || 100000) * 1000) / 10);
+            $("tmBar").style.width = pct + "%";
+            t.textContent = (d.pairs || 0).toLocaleString() + " of " + (d.target || 100000).toLocaleString() + " pairs (" + pct + "%)";
+        }).catch(function () { t.textContent = "Could not load."; });
+    }
+    (function () {
+        var b = $("tmGo"); if (!b) { return; }
+        b.addEventListener("click", function () {
+            var m = $("tmMsg"), cur = "0", out = [], n = 0; b.disabled = true; m.textContent = "Collecting...";
+            (function next() {
+                fetch("/api/stats?ready=tmexport&cur=" + cur, { headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+                    (d.pairs || []).forEach(function (p) { out.push(JSON.stringify({ en: p[0], si: p[1] })); n++; });
+                    m.textContent = "Collected " + n.toLocaleString() + " pairs...";
+                    if (d.next && d.next !== "0") { cur = d.next; return next(); }
+                    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([out.join("\n")], { type: "application/jsonl" })); a.download = "sinsubz-pairs.jsonl"; a.click();
+                    m.textContent = "Done: " + n.toLocaleString() + " pairs saved to a file."; b.disabled = false;
+                }).catch(function () { m.textContent = "Failed."; b.disabled = false; });
+            })();
+        });
+    })();
     function loadLc() {
         var m = $("lcMsg"); if (m) { m.textContent = "Loading..."; }
         fetch("/api/stats?ready=lcache", { headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
@@ -512,6 +535,7 @@
         if (!found) { openTab("overview"); return; }
         Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) { b.classList.toggle("on", b.getAttribute("data-go") === name); });
         try { localStorage.setItem("sinsubz-admin-tab", name); } catch (e) { /* ignore */ }
+        if (name === "own" && KEY) { loadTm(); }
         window.scrollTo(0, 0);
         if (name === "logs") { loadLogs(); }
         if (name === "health") { loadSubdl(); }

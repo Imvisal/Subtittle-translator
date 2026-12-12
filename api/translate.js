@@ -1309,6 +1309,29 @@ ${JSON.stringify(inputItems)}
             );
 
 
+        // training data for our own translator: every good English -> Sinhala pair the AI made (natural style only), kept once per English line
+        if (!usedMt && language === "si" && style === "natural") {
+            try {
+                const gT = require("./_google");
+                if (gT.hasRedis()) {
+                    const cap = Number((await Promise.race([gT.redis([["GET", "tm:n"]]), new Promise(r => setTimeout(() => r(null), 800))]) || [])[0]) || 0;
+                    if (cap < 400000) {
+                        const seenT = new Set(), cT = [];
+                        subtitles.forEach((sub, index) => {
+                            const en = String(sub.text || "").replace(/\s+/g, " ").trim().toLowerCase(), si = String(translationMap.get(index) || "").trim();
+                            if (en.length < 6 || en.length > 220 || si.length > 400 || seenT.has(en)) { return; }
+                            if (!/[\u0D80-\u0DFF]/.test(si) || /[<>{}]/.test(en + si) || /[\u0D80-\u0DFF]/.test(en)) { return; }
+                            seenT.add(en); cT.push(["HSETNX", "tm:p", en, si]);
+                        });
+                        if (cT.length) {
+                            const rT = (await Promise.race([gT.redis(cT), new Promise(r => setTimeout(() => r(null), 1500))])) || [];
+                            const added = rT.reduce((n, x) => n + (Number(x) === 1 ? 1 : 0), 0);
+                            if (added) { gT.redis([["INCRBY", "tm:n", added]]).catch(() => null); }
+                        }
+                    }
+                }
+            } catch (e) { /* ignore */ }
+        }
         if (learnNew.length && !usedMt && language === "si") {
             try {
                 const gL = require("./_google");
