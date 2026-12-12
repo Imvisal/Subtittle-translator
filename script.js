@@ -1058,6 +1058,14 @@ function createUploadProgressUI() {
                 ">0%</span>
             </div>
 
+            <div id="uploadTranslateFile" style="
+                margin:-4px 0 12px;
+                color:#a5b4fc;
+                font-size:13px;
+                line-height:1.4;
+                word-break:break-all;
+            "></div>
+
             <div style="
                 width:100%;
                 height:12px;
@@ -1098,6 +1106,12 @@ function createUploadProgressUI() {
         } else {
             document.body.appendChild(container);
         }
+    }
+
+    // show which file is being translated, right above the progress bar
+    const fileLine = document.getElementById("uploadTranslateFile");
+    if (fileLine) {
+        fileLine.textContent = (fileName && fileName.textContent) ? "📄 " + fileName.textContent : (uploadedFileName ? "📄 " + uploadedFileName : "");
     }
 
     return {
