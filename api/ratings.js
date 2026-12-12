@@ -109,9 +109,27 @@ module.exports = async function handler(req, res) {
         const unknown = [];
         let next = 0;
 
+        // Shared memory (Redis): a rating found once is kept for 30 days, so OMDb's free daily limit is not used up
+        // (on Cloudflare the response itself is no longer cached by a CDN, and every Worker start has an empty memory).
+        let R = null;
+        try { const g = require("./_google"); if (g.hasRedis && g.hasRedis()) { R = g; } } catch (e) { R = null; }
+        let todo = ids;
+        if (R) {
+            try {
+                const got = ((await R.redis([["MGET"].concat(ids.map((i) => "imdb:r:" + i))]))[0]) || [];
+                todo = [];
+                ids.forEach((id, i) => {
+                    const v = got[i];
+                    if (v == null) { todo.push(id); return; }
+                    if (v === "-") { return; }
+                    try { const o = JSON.parse(v); if (o && o.rating) { ratings[id] = o; } else { todo.push(id); } } catch (e) { todo.push(id); }
+                });
+            } catch (e) { todo = ids; }
+        }
+
         async function worker() {
-            while (next < ids.length) {
-                const id = ids[next++];
+            while (next < todo.length) {
+                const id = todo[next++];
                 const value = await lookup(id, apiKey);
                 if (value === undefined) {
                     unknown.push(id);
@@ -122,8 +140,19 @@ module.exports = async function handler(req, res) {
         }
 
         await Promise.all(
-            Array.from({ length: Math.min(PARALLEL, ids.length) }, worker)
+            Array.from({ length: Math.min(PARALLEL, todo.length) }, worker)
         );
+
+        if (R && todo.length) {
+            try {
+                const cmds = [];
+                todo.forEach((id) => {
+                    if (ratings[id]) { cmds.push(["SET", "imdb:r:" + id, JSON.stringify(ratings[id]), "EX", 30 * 86400]); }
+                    else if (unknown.indexOf(id) === -1) { cmds.push(["SET", "imdb:r:" + id, "-", "EX", 2 * 86400]); }
+                });
+                if (cmds.length) { await Promise.race([R.redis(cmds), new Promise((r) => setTimeout(r, 1500))]); }
+            } catch (e) { /* the cache is only a saving */ }
+        }
 
         res.setHeader(
             "Cache-Control",
