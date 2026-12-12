@@ -774,7 +774,11 @@ module.exports = async function ready(req, res) {
             const cur = String(req.query.cur || "0").replace(/[^0-9]/g, "") || "0";
             const r = (await redis([["HSCAN", "tm:p", cur, "COUNT", 1000]]))[0] || ["0", []];
             const flat = r[1] || [], pairs = [];
-            for (let i = 0; i < flat.length; i += 2) { pairs.push([flat[i], flat[i + 1]]); }
+            for (let i = 0; i < flat.length; i += 2) {
+                let en = flat[i], si = flat[i + 1];
+                if (typeof si === "string" && si.charAt(0) === "{") { try { const o = JSON.parse(si); if (o && o.e && o.s) { en = o.e; si = o.s; } } catch (e) { /* old format */ } }
+                pairs.push([en, si]);
+            }
             return res.status(200).json({ next: String(r[0]), pairs });
         }
 

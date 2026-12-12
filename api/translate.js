@@ -1315,13 +1315,16 @@ ${JSON.stringify(inputItems)}
                 const gT = require("./_google");
                 if (gT.hasRedis()) {
                     const cap = Number((await Promise.race([gT.redis([["GET", "tm:n"]]), new Promise(r => setTimeout(() => r(null), 800))]) || [])[0]) || 0;
-                    if (cap < 400000) {
+                    if (cap < 120000) {      // a little above the 100,000 target: the writes stop (and cost nothing) once it is reached
                         const seenT = new Set(), cT = [];
                         subtitles.forEach((sub, index) => {
-                            const en = String(sub.text || "").replace(/\s+/g, " ").trim().toLowerCase(), si = String(translationMap.get(index) || "").trim();
+                            const enO = String(sub.text || "").replace(/\s+/g, " ").trim(), si = String(translationMap.get(index) || "").replace(/\s+/g, " ").trim(), en = enO.toLowerCase();
                             if (en.length < 6 || en.length > 220 || si.length > 400 || seenT.has(en)) { return; }
-                            if (!/[\u0D80-\u0DFF]/.test(si) || /[<>{}]/.test(en + si) || /[\u0D80-\u0DFF]/.test(en)) { return; }
-                            seenT.add(en); cT.push(["HSETNX", "tm:p", en, si]);
+                            if (!/[\u0D80-\u0DFF]/.test(si) || /[<>{}\[\]♪]/.test(enO + si) || /[\u0D80-\u0DFF]/.test(enO)) { return; }
+                            if (/[A-Za-z]{4,}/.test(si)) { return; }                         // English words left in the Sinhala: not a clean pair
+                            const ratio = si.length / enO.length; if (ratio < 0.25 || ratio > 3.5) { return; }   // one side is cut short / too long
+                            seenT.add(en);
+                            cT.push(["HSETNX", "tm:p", en, enO === en ? si : JSON.stringify({ e: enO, s: si })]);   // the key is lower case (one entry per line); the value keeps the capital letters
                         });
                         if (cT.length) {
                             const rT = (await Promise.race([gT.redis(cT), new Promise(r => setTimeout(() => r(null), 1500))])) || [];

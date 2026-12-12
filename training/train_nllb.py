@@ -81,7 +81,7 @@ ds = Dataset.from_dict({"en": [e for e, _ in train], "si": [s for _, s in train]
 args = Seq2SeqTrainingArguments(
     output_dir=a.out, per_device_train_batch_size=a.batch, gradient_accumulation_steps=2,
     learning_rate=5e-5, num_train_epochs=a.epochs, warmup_ratio=0.03, weight_decay=0.01,
-    fp16=torch.cuda.is_available(), logging_steps=100, save_strategy="epoch", save_total_limit=1,
+    fp16=torch.cuda.is_available(), logging_steps=100, save_strategy="no",
     report_to=[], predict_with_generate=False)
 Seq2SeqTrainer(model=model, args=args, train_dataset=ds, data_collator=DataCollatorForSeq2Seq(tok, model=model)).train()
 
