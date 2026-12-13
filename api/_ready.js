@@ -764,7 +764,7 @@ module.exports = async function ready(req, res) {
             res.setHeader("Cache-Control", "no-store");
             if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
             const rs = await redis([["GET", "tm:n"], ["GET", "tm:xn"]]);
-            return res.status(200).json({ pairs: Number(rs[0]) || 0, ctx: Number(rs[1]) || 0, target: 200000 });
+            return res.status(200).json({ pairs: Number(rs[0]) || 0, ctx: Number(rs[1]) || 0, target: Math.max(200000, Math.ceil((Number(rs[0]) || 0) / 100000) * 100000) });
         }
 
         if (act === "tmexport" && req.method === "GET") {
