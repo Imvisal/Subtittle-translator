@@ -1352,8 +1352,7 @@ ${JSON.stringify(inputItems)}
             try {
                 const gX = require("./_google");
                 if (gX.hasRedis()) {
-                    const capX = Number((await Promise.race([gX.redis([["GET", "tm:xn"]]), new Promise(r => setTimeout(() => r(null), 800))]) || [])[0]) || 0;
-                    if (capX < 400000) {
+                    {      // no cap
                         const clean = t => String(t || "").replace(/\s+/g, " ").trim();
                         const seenX = new Set(), cX = [];
                         subtitles.forEach((sub, index) => {
