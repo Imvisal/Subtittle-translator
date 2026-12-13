@@ -1327,7 +1327,8 @@ ${JSON.stringify(inputItems)}
             try {
                 const gT = require("./_google");
                 if (gT.hasRedis()) {
-                    {      // no cap: it keeps collecting pairs (the admin target just moves up to the next 100,000)
+                    const cap = Number((await Promise.race([gT.redis([["GET", "tm:n"]]), new Promise(r => setTimeout(() => r(null), 800))]) || [])[0]) || 0;
+                    if (cap < 1000000) {      // safety ceiling: 1,000,000 pairs (the admin target moves up to the next 100,000)
                         const seenT = new Set(), cT = [];
                         subtitles.forEach((sub, index) => {
                             const enO = String(sub.text || "").replace(/\s+/g, " ").trim(), si = String(translationMap.get(index) || "").replace(/\s+/g, " ").trim(), en = enO.toLowerCase();
@@ -1352,7 +1353,8 @@ ${JSON.stringify(inputItems)}
             try {
                 const gX = require("./_google");
                 if (gX.hasRedis()) {
-                    {      // no cap
+                    const capX = Number((await Promise.race([gX.redis([["GET", "tm:xn"]]), new Promise(r => setTimeout(() => r(null), 800))]) || [])[0]) || 0;
+                    if (capX < 1000000) {      // safety ceiling: 1,000,000 context pairs
                         const clean = t => String(t || "").replace(/\s+/g, " ").trim();
                         const seenX = new Set(), cX = [];
                         subtitles.forEach((sub, index) => {
