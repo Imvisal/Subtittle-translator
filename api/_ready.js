@@ -789,6 +789,38 @@ module.exports = async function ready(req, res) {
             return res.status(200).json({ next: String(r[0]), pairs });
         }
 
+        if (act === "lcseed" && req.method === "POST") {
+            // one-off fill: short lines the AI already translated that were seen at least LEARN_AFTER times (lc:freq) but are not saved yet
+            // get their saved answer from the training pairs (tm:p) and become part of the saved phrase list right away
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const T = require("./translate.js").phraseTools;
+            const fr = (await redis([["HGETALL", "lc:freq"]]))[0] || [];
+            const want = [];
+            for (let i = 0; i < fr.length; i += 2) { if ((Number(fr[i + 1]) || 0) >= 2 && /^lc:si:natural:/.test(fr[i])) { want.push(String(fr[i])); } }
+            const todo = want.slice(0, 4000);
+            let have = new Set();
+            for (let i = 0; i < todo.length; i += 500) {
+                const part = todo.slice(i, i + 500), got = (await redis([["MGET"].concat(part)]))[0] || [];
+                part.forEach((k, j) => { if (got[j]) { have.add(k); } });
+            }
+            const miss = todo.filter(k => !have.has(k));
+            let seeded = 0;
+            for (let i = 0; i < miss.length; i += 300) {
+                const part = miss.slice(i, i + 300), texts = part.map(k => k.replace(/^lc:si:natural:/, ""));
+                const vals = (await redis([["HMGET", "tm:p"].concat(texts)]))[0] || [];
+                const sets = [];
+                part.forEach((k, j) => {
+                    let v = vals[j]; if (!v) { return; }
+                    if (String(v).charAt(0) === "{") { try { v = JSON.parse(v).s; } catch (e) { return; } }
+                    v = T.cleanSaved(v);
+                    if (v && v.length <= 80 && !/[A-Za-z]{4,}/.test(v)) { sets.push(["SET", k, v, "EX", 120 * 86400, "NX"]); }
+                });
+                if (sets.length) { await redis(sets); seeded += sets.length; }
+            }
+            return res.status(200).json({ ok: true, counted: want.length, alreadySaved: have.size, seeded });
+        }
+
         if (act === "lccheck" && req.method === "POST") {
             // "which part of this subtitle file would the saved phrase list answer?" (admin tool, nothing is translated or saved)
             res.setHeader("Cache-Control", "no-store");
@@ -797,7 +829,7 @@ module.exports = async function ready(req, res) {
             if (!lines.length) { return res.status(400).json({ error: "No lines" }); }
             const T = require("./translate.js").phraseTools;
             const cand = [], keyOfLine = [];
-            lines.forEach((t, i) => { if (T.isStock(t) || T.isLearnable(t)) { cand.push(i); keyOfLine[i] = T.stockKey("si", "natural", t); } });
+            lines.forEach((t, i) => { if (T.lineShape(t) && (T.isStock(t) || T.isLearnable(t))) { cand.push(i); keyOfLine[i] = T.stockKey("si", "natural", t); } });
             const keys = Array.from(new Set(cand.map(i => keyOfLine[i]))), have = new Set();
             for (let i = 0; i < keys.length; i += 500) {
                 const part = keys.slice(i, i + 500), got = (await redis([["MGET"].concat(part)]))[0] || [];

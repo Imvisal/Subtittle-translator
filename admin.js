@@ -505,6 +505,17 @@
         });
     })();
 
+    (function () {
+        var b = $("lcSeed"), m = $("lcSeedMsg"); if (!b) { return; }
+        b.addEventListener("click", function () {
+            b.disabled = true; m.textContent = "Working...";
+            fetch("/api/stats?ready=lcseed", { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" }, body: "{}" })
+                .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || "Failed"); } return d; }); })
+                .then(function (d) { m.textContent = d.seeded + " lines added to the saved list (" + d.counted + " counted lines seen 2+ times, " + d.alreadySaved + " were already saved)."; })
+                .catch(function (e) { m.textContent = e.message || "Failed."; }).then(function () { b.disabled = false; });
+        });
+    })();
+
     function loadTm() {
         var t = $("tmTxt"); if (!t) { return; }
         fetch("/api/stats?ready=tmstat", { headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {

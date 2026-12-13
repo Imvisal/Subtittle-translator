@@ -373,20 +373,33 @@ const STOCK_PHRASES = new Set(("yes|no|okay|ok|all right|alright|right|sure|yeah
     "yes of course|yes please|yes i do|yes i did|yes i am|yes i can|yes i will|yes it is|yes he is|yes she is|yes we are|yes they are|yes indeed|yes exactly|yes definitely|yes absolutely|yes sure|yes master|yes dear|yes my lord|yes your majesty|yes mom|yes dad|yes boss|yes captain|yes commander|" +
     "no problem|no thanks|no thank you|no i don't|no i didn't|no i can't|no i won't|no i'm not|no it's not|no it isn't|no he isn't|no she isn't|no one|no one knows|no one is here|no one is coming|no one can help you|no more|no idea|no doubt|no wonder|no kidding|no chance|no deal|no comment|no mercy|no way out|no turning back|no hard feelings|no offense|no need|no rush|no worries|no questions|no more lies|no more secrets|no more games").split("|"));
 function stockNorm(t) { return String(t || "").replace(/<[^>]*>/g, "").replace(/^[\s\-–—]+/, "").replace(/[^A-Za-z' ?]+/g, "").replace(/\s+/g, " ").trim().toLowerCase(); }
-function stockKey(lang, style, t) { return "lc:" + lang + ":" + (style || "natural") + ":" + String(t || "").replace(/\s+/g, " ").trim().toLowerCase(); }
+// A subtitle line can come wrapped in <i>...</i> and / or start with a dialogue dash. Those two are NOT part of what is being said, so
+// "Yeah.", "<i>Yeah.</i>" and "- Yeah." share one saved answer; the wrapper is put back when the saved answer is used.
+// Returns null for lines with other tags or several lines (those are never saved).
+function lineShape(t) {
+    let s = String(t || "").trim(), italic = false, dash = false;
+    const m = /^<i>([\s\S]*)<\/i>$/i.exec(s); if (m) { italic = true; s = m[1].trim(); }
+    if (/^[-\u2013\u2014]\s*/.test(s)) { dash = true; s = s.replace(/^[-\u2013\u2014]\s*/, ""); }
+    if (/[<>\n]/.test(s) || !s) { return null; }
+    return { plain: s.replace(/\s+/g, " ").trim(), italic, dash };
+}
+function stockKey(lang, style, t) { const sh = lineShape(t); return "lc:" + lang + ":" + (style || "natural") + ":" + (sh ? sh.plain : String(t || "").replace(/\s+/g, " ").trim()).toLowerCase(); }
+function cleanSaved(v) { return String(v || "").replace(/<[^>]*>/g, "").replace(/^[\s\-\u2013\u2014]+/, "").replace(/\s+/g, " ").trim(); }
+function wearLike(src, saved) { const sh = lineShape(src); if (!sh) { return saved; } let v = saved; if (sh.dash) { v = "- " + v; } if (sh.italic) { v = "<i>" + v + "</i>"; } return v; }
 // Short everyday lines (2 to 4 words, no capital letters inside, no digits) that keep coming back in many films are learned too:
 // after they were seen LEARN_AFTER times they are cached like the stock phrases. One-word lines are never learned (they may be names).
-const LEARN_AFTER = 3;
+const LEARN_AFTER = 2;
 function isLearnable(t) {
     const raw = String(t || "");
-    if (raw.length > 30 || /\n/.test(raw)) { return false; }
+    if (raw.length > 60 || /\n/.test(raw)) { return false; }
     const x = raw.replace(/<[^>]*>/g, "").replace(/^[\s\-–—]+/, "").trim();
+    if (x.length > 45) { return false; }
     if (!/^[A-Za-z][A-Za-z' ,.!?]*$/.test(x)) { return false; }
     const words = x.replace(/[,.!?]+/g, " ").trim().split(/\s+/);
-    if (words.length < 2 || words.length > 4) { return false; }
+    if (words.length < 2 || words.length > 6) { return false; }
     return !/[A-Z]/.test(x.slice(1).replace(/\bI\b|\bI'(m|ll|ve|d)\b/g, ""));
 }
-function isStock(t) { const raw = String(t || ""); if (raw.length > 40 || /\n/.test(raw)) { return false; } return STOCK_PHRASES.has(stockNorm(raw).replace(/\?$/, "")) || STOCK_PHRASES.has(stockNorm(raw)); }
+function isStock(t) { const raw = String(t || ""); if (raw.length > 60 || /\n/.test(raw)) { return false; } return STOCK_PHRASES.has(stockNorm(raw).replace(/\?$/, "")) || STOCK_PHRASES.has(stockNorm(raw)); }
 
 // A visitor's OWN key (header x-user-gemini-key), used only when the site's keys are out of quota. Nothing about it is stored or logged,
 // and it never touches the shared cooldown / counters of the site's keys.
@@ -1047,14 +1060,14 @@ ${JSON.stringify(inputItems)}
         try {
             const gR = require("./_google");
             if (gR.hasRedis() && language === "si") {
-                const cand = input.filter(it => isStock(it.text) || isLearnable(it.text));
+                const cand = input.filter(it => lineShape(it.text) && (isStock(it.text) || isLearnable(it.text)));
                 if (cand.length) {
                     const keys = Array.from(new Set(cand.map(it => stockKey(language, style, it.text))));
                     const got = (await Promise.race([gR.redis([["MGET"].concat(keys)]), new Promise(r => setTimeout(() => r(null), 1200))]) || [[]])[0] || [];
                     const byKey = new Map(); keys.forEach((k, i) => { if (got[i]) { byKey.set(k, String(got[i])); } });
                     for (const it of cand) {
                         const hit = byKey.get(stockKey(language, style, it.text));
-                        if (hit) { translationMap.set(it.index, hit); } else if (isStock(it.text)) { stockNew.push(it); } else { learnNew.push(it); }
+                        if (hit) { translationMap.set(it.index, wearLike(it.text, hit)); } else if (isStock(it.text)) { stockNew.push(it); } else { learnNew.push(it); }
                     }
                     if (translationMap.size) {
                         pending = input.filter(it => !translationMap.has(it.index));
@@ -1369,7 +1382,7 @@ ${JSON.stringify(inputItems)}
                 const ks = Array.from(new Set(learnNew.map(it => stockKey(language, style, it.text))));
                 const cnt = (await Promise.race([gL.redis(ks.map(k => ["HINCRBY", "lc:freq", k, 1]).concat([["EXPIRE", "lc:freq", 120 * 86400]])), new Promise(r => setTimeout(() => r(null), 1200))])) || [];
                 const sets = [];
-                ks.forEach((k, i) => { if (Number(cnt[i]) >= LEARN_AFTER) { const it = learnNew.find(x => stockKey(language, style, x.text) === k), v = it && translationMap.get(it.index); if (v && v.length <= 80) { sets.push(["SET", k, v, "EX", 120 * 86400, "NX"]); } } });
+                ks.forEach((k, i) => { if (Number(cnt[i]) >= LEARN_AFTER) { const it = learnNew.find(x => stockKey(language, style, x.text) === k), v = it && cleanSaved(translationMap.get(it.index)); if (v && v.length <= 80) { sets.push(["SET", k, v, "EX", 120 * 86400, "NX"]); } } });
                 if (sets.length) { await Promise.race([gL.redis(sets), new Promise(r => setTimeout(r, 1200))]); }
             } catch (e) { /* ignore */ }
         }
@@ -1377,7 +1390,7 @@ ${JSON.stringify(inputItems)}
             try {
                 const gW = require("./_google");
                 const cmds = []; const seen = new Set();
-                for (const it of stockNew) { const k = stockKey(language, style, it.text), v = translationMap.get(it.index); if (v && !seen.has(k) && v.length <= 80) { seen.add(k); cmds.push(["SET", k, v, "EX", 90 * 86400, "NX"]); } }
+                for (const it of stockNew) { const k = stockKey(language, style, it.text), v = cleanSaved(translationMap.get(it.index)); if (v && !seen.has(k) && v.length <= 80) { seen.add(k); cmds.push(["SET", k, v, "EX", 90 * 86400, "NX"]); } }
                 if (cmds.length) { await Promise.race([gW.redis(cmds), new Promise(r => setTimeout(r, 1200))]); }
             } catch (e) { /* ignore */ }
         }
@@ -1417,4 +1430,4 @@ ${JSON.stringify(inputItems)}
 
 };
 module.exports.STOCK_PHRASES = STOCK_PHRASES;
-module.exports.phraseTools = { stockKey, isStock, isLearnable };
+module.exports.phraseTools = { stockKey, isStock, isLearnable, lineShape, cleanSaved };
