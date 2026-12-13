@@ -885,7 +885,7 @@ async function checkDailyLimit(req, rawJob, knownWho, prog) {
             }
             // Premium priority: the last PREMIUM_RESERVE_PCT % of today's Gemini quota is kept for Premium members.
             // Only NEW titles are held back; a title already started today keeps going.
-            const reserve = envNum("PREMIUM_RESERVE_PCT", 15);
+            const reserve = envNum("PREMIUM_RESERVE_PCT", 0);
             if (!isPrem && reserve > 0 && Number(r[3]) !== 1 && (await quotaLeftPct()) <= reserve) {
                 return {
                     ok: false, code: "PREMIUM_PRIORITY", isEpisode: isEpisode, max: max,
