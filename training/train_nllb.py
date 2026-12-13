@@ -11,7 +11,7 @@ It prints a quality score (chrF, 0-100) for the model before and after training,
 measured on 2% of the pairs that are never used for training. The "reference" is
 what the AI wrote, so 100 would mean "identical to the AI".
 """
-import argparse, json, random, os
+import argparse, json, random, os, re
 import torch
 from datasets import Dataset
 from transformers import (AutoTokenizer, AutoModelForSeq2SeqLM, DataCollatorForSeq2Seq,
@@ -37,7 +37,7 @@ with open(a.data, encoding="utf-8") as f:
     for line in f:
         try:
             o = json.loads(line)
-            if o.get("en") and o.get("si"):
+            if o.get("en") and o.get("si") and not re.search(r"[\u0600-\u06FF\u0400-\u04FF\u0590-\u05FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]", o["en"] + o.get("prev", "")):   # skip lines whose "English" is really Arabic / Russian / CJK ...
                 src = (o.get("prev", "") + " || " + o["en"]) if a.ctx and o.get("prev") else o["en"]
                 if a.ctx and not o.get("prev"):
                     src = " || " + o["en"]            # first line of a chunk: no line before it
