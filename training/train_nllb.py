@@ -27,6 +27,10 @@ ap.add_argument("--batch", type=int, default=16)
 ap.add_argument("--maxlen", type=int, default=96)
 ap.add_argument("--test", type=float, default=0.02)
 ap.add_argument("--ctx", action="store_true", help="feed the previous subtitle line too (data needs a \"prev\" field)")
+ap.add_argument("--accum", type=int, default=2, help="gradient accumulation steps")
+ap.add_argument("--lr", type=float, default=5e-5)
+ap.add_argument("--optim", default="adamw_torch", help="adafactor keeps the optimizer small (needed for the 1.3B model on a 16 GB GPU)")
+ap.add_argument("--grad-ckpt", action="store_true", help="gradient checkpointing: slower, but much less GPU memory")
 ap.add_argument("--skip-before", action="store_true", help="do not measure the untrained model again")
 a = ap.parse_args()
 
@@ -58,7 +62,7 @@ except Exception:
     pass
 
 
-def translate(lines, bs=32):
+def translate(lines, bs=16):
     model.eval().to(dev)
     out = []
     for i in range(0, len(lines), bs):
@@ -88,8 +92,8 @@ def enc(batch):
 
 ds = Dataset.from_dict({"en": [e for e, _ in train], "si": [s for _, s in train]}).map(enc, batched=True, remove_columns=["en", "si"])
 import inspect
-_kw = dict(output_dir=a.out, per_device_train_batch_size=a.batch, gradient_accumulation_steps=2,
-           learning_rate=5e-5, num_train_epochs=a.epochs, weight_decay=0.01,
+_kw = dict(output_dir=a.out, per_device_train_batch_size=a.batch, gradient_accumulation_steps=a.accum,
+           learning_rate=a.lr, optim=a.optim, gradient_checkpointing=a.grad_ckpt, num_train_epochs=a.epochs, weight_decay=0.01,
            fp16=torch.cuda.is_available(), logging_steps=100, save_strategy="no", report_to="none")
 _ok = inspect.signature(Seq2SeqTrainingArguments.__init__).parameters
 # newer transformers versions renamed / removed some options: keep only what this version knows
@@ -98,9 +102,15 @@ if "warmup_ratio" in _ok:
 elif "warmup_steps" in _ok:
     _kw["warmup_steps"] = 0.03
 args = Seq2SeqTrainingArguments(**{k: v for k, v in _kw.items() if k in _ok})
-Seq2SeqTrainer(model=model, args=args, train_dataset=ds, data_collator=DataCollatorForSeq2Seq(tok, model=model)).train()
+if a.grad_ckpt:
+    model.config.use_cache = False
+trainer = Seq2SeqTrainer(model=model, args=args, train_dataset=ds, data_collator=DataCollatorForSeq2Seq(tok, model=model))
+trainer.train()
+del trainer
+import gc; gc.collect(); torch.cuda.empty_cache()
+model.config.use_cache = True
 
 after = score("after training")
-model.save_pretrained(a.out + "/final"); tok.save_pretrained(a.out + "/final")
+model.half().save_pretrained(a.out + "/final"); tok.save_pretrained(a.out + "/final")      # saved in half precision: half the disk
 json.dump({"pairs": len(pairs), "chrf_before": before, "chrf_after": after}, open(a.out + "/quality.json", "w"))
 print(f"\nQUALITY: {before:.1f} -> {after:.1f}  (copy this number to the Admin 'Own translator' tab)")
