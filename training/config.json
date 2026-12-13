@@ -1,0 +1,10 @@
+{
+ "model": "facebook/nllb-200-distilled-1.3B",
+ "batch": 4,
+ "accum": 4,
+ "lr": 3e-05,
+ "optim": "adafactor",
+ "grad_ckpt": true,
+ "skip_before": true,
+ "ctx": "auto"
+}

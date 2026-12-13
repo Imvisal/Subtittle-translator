@@ -83,7 +83,7 @@ def score(tag):
     return chrf
 
 
-before = 42.0 if a.skip_before else score("before training")
+before = None if a.skip_before else score("before training")
 
 
 def enc(batch):
@@ -113,4 +113,4 @@ model.config.use_cache = True
 after = score("after training")
 model.half().save_pretrained(a.out + "/final"); tok.save_pretrained(a.out + "/final")      # saved in half precision: half the disk
 json.dump({"pairs": len(pairs), "chrf_before": before, "chrf_after": after}, open(a.out + "/quality.json", "w"))
-print(f"\nQUALITY: {before:.1f} -> {after:.1f}  (copy this number to the Admin 'Own translator' tab)")
+print(f"\nQUALITY: {('%.1f' % before) if before is not None else 'not measured'} -> {after:.1f}")

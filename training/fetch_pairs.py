@@ -4,6 +4,10 @@ import json, os, sys, urllib.request
 site = os.environ.get("SITE", "https://sinsubs.site").rstrip("/")
 key = os.environ["ADMIN_KEY"]
 out = sys.argv[1]
+import shutil   # the training settings (training/config.json) travel to Kaggle next to the pairs
+_cfg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+if os.path.exists(_cfg):
+    shutil.copy(_cfg, os.path.join(os.path.dirname(os.path.abspath(out)), "config.json"))
 def get(path):
     req = urllib.request.Request(site + path, headers={"x-admin-key": key, "User-Agent": "sinsubz-training"})
     return json.load(urllib.request.urlopen(req, timeout=60))
