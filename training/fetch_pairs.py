@@ -4,12 +4,19 @@ import json, os, sys, urllib.request
 site = os.environ.get("SITE", "https://sinsubs.site").rstrip("/")
 key = os.environ["ADMIN_KEY"]
 out = sys.argv[1]
-ctx = os.environ.get("CTX") == "1"      # CTX=1: the pairs that also carry the lines before / after (set x)
+def get(path):
+    req = urllib.request.Request(site + path, headers={"x-admin-key": key, "User-Agent": "sinsubz-training"})
+    return json.load(urllib.request.urlopen(req, timeout=60))
+
+# CTX=1 / CTX=0 forces it; by default the pairs that also carry the lines before / after (set x) are used once there are enough of them
+want = os.environ.get("CTX", "auto")
+have = int(get("/api/stats?ready=tmstat").get("ctx", 0))
+ctx = want == "1" or (want == "auto" and have >= int(os.environ.get("MIN_CTX", "50000")))
+print("context pairs on the site:", have, "-> using context:", ctx)
 cur, n = "0", 0
 with open(out, "w", encoding="utf-8") as f:
     while True:
-        req = urllib.request.Request(site + "/api/stats?ready=tmexport&cur=" + cur + ("&set=x" if ctx else ""), headers={"x-admin-key": key, "User-Agent": "sinsubz-training"})
-        d = json.load(urllib.request.urlopen(req, timeout=60))
+        d = get("/api/stats?ready=tmexport&cur=" + cur + ("&set=x" if ctx else ""))
         for en, si in d.get("pairs", []):
             f.write(json.dumps({"en": en, "si": si}, ensure_ascii=False) + "\n"); n += 1
         for o in d.get("items", []):
