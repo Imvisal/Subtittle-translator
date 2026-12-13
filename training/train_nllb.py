@@ -26,6 +26,7 @@ ap.add_argument("--epochs", type=float, default=2)
 ap.add_argument("--batch", type=int, default=16)
 ap.add_argument("--maxlen", type=int, default=96)
 ap.add_argument("--test", type=float, default=0.02)
+ap.add_argument("--ctx", action="store_true", help="feed the previous subtitle line too (data needs a \"prev\" field)")
 ap.add_argument("--skip-before", action="store_true", help="do not measure the untrained model again")
 a = ap.parse_args()
 
@@ -37,7 +38,10 @@ with open(a.data, encoding="utf-8") as f:
         try:
             o = json.loads(line)
             if o.get("en") and o.get("si"):
-                pairs.append((o["en"], o["si"]))
+                src = (o.get("prev", "") + " || " + o["en"]) if a.ctx and o.get("prev") else o["en"]
+                if a.ctx and not o.get("prev"):
+                    src = " || " + o["en"]            # first line of a chunk: no line before it
+                pairs.append((src, o["si"]))
         except Exception:
             pass
 random.shuffle(pairs)

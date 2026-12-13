@@ -1335,6 +1335,34 @@ ${JSON.stringify(inputItems)}
                 }
             } catch (e) { /* ignore */ }
         }
+        // training data WITH context: the same kind of pair, plus the lines just before and after it (how subtitles really read)
+        if (!usedMt && language === "si" && style === "natural") {
+            try {
+                const gX = require("./_google");
+                if (gX.hasRedis()) {
+                    const capX = Number((await Promise.race([gX.redis([["GET", "tm:xn"]]), new Promise(r => setTimeout(() => r(null), 800))]) || [])[0]) || 0;
+                    if (capX < 400000) {
+                        const clean = t => String(t || "").replace(/\s+/g, " ").trim();
+                        const seenX = new Set(), cX = [];
+                        subtitles.forEach((sub, index) => {
+                            const enO = clean(sub.text), si = clean(translationMap.get(index)), key = enO.toLowerCase();
+                            if (key.length < 6 || key.length > 220 || si.length > 400 || seenX.has(key)) { return; }
+                            if (!/[\u0D80-\u0DFF]/.test(si) || /[<>{}\[\]♪]/.test(enO + si) || /[\u0D80-\u0DFF]/.test(enO)) { return; }
+                            if (/[A-Za-z]{4,}/.test(si)) { return; }
+                            const ratio = si.length / enO.length; if (ratio < 0.25 || ratio > 3.5) { return; }
+                            const prev = index > 0 ? clean(subtitles[index - 1].text).slice(0, 220) : "", next = index < subtitles.length - 1 ? clean(subtitles[index + 1].text).slice(0, 220) : "";
+                            seenX.add(key);
+                            cX.push(["HSETNX", "tm:x", key, JSON.stringify({ e: enO, s: si, p: prev, n: next })]);
+                        });
+                        if (cX.length) {
+                            const rX = (await Promise.race([gX.redis(cX), new Promise(r => setTimeout(() => r(null), 1500))])) || [];
+                            const addedX = rX.reduce((n, x) => n + (Number(x) === 1 ? 1 : 0), 0);
+                            if (addedX) { gX.redis([["INCRBY", "tm:xn", addedX]]).catch(() => null); }
+                        }
+                    }
+                }
+            } catch (e) { /* ignore */ }
+        }
         if (learnNew.length && !usedMt && language === "si") {
             try {
                 const gL = require("./_google");

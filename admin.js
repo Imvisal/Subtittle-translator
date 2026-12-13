@@ -481,7 +481,7 @@
         fetch("/api/stats?ready=tmstat", { headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
             var pct = Math.min(100, Math.round((d.pairs || 0) / (d.target || 100000) * 1000) / 10);
             $("tmBar").style.width = pct + "%";
-            t.textContent = (d.pairs || 0).toLocaleString() + " of " + (d.target || 100000).toLocaleString() + " pairs (" + pct + "%)";
+            t.textContent = (d.pairs || 0).toLocaleString() + " of " + (d.target || 100000).toLocaleString() + " pairs (" + pct + "%). With context (lines before / after): " + (d.ctx || 0).toLocaleString();
         }).catch(function () { t.textContent = "Could not load."; });
     }
     (function () {

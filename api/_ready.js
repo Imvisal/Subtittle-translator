@@ -763,8 +763,8 @@ module.exports = async function ready(req, res) {
         if (act === "tmstat" && req.method === "GET") {
             res.setHeader("Cache-Control", "no-store");
             if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
-            const n = Number((await redis([["GET", "tm:n"]]))[0]) || 0;
-            return res.status(200).json({ pairs: n, target: 100000 });
+            const rs = await redis([["GET", "tm:n"], ["GET", "tm:xn"]]);
+            return res.status(200).json({ pairs: Number(rs[0]) || 0, ctx: Number(rs[1]) || 0, target: 100000 });
         }
 
         if (act === "tmexport" && req.method === "GET") {
@@ -772,6 +772,13 @@ module.exports = async function ready(req, res) {
             if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
             // one page of pairs per call (HSCAN cursor), so the admin page can stitch a whole file together
             const cur = String(req.query.cur || "0").replace(/[^0-9]/g, "") || "0";
+            if (String(req.query.set || "") === "x") {
+                // pairs with context (the lines before / after): {e, s, p, n} per entry
+                const rx = (await redis([["HSCAN", "tm:x", cur, "COUNT", 1000]]))[0] || ["0", []];
+                const fx = rx[1] || [], items = [];
+                for (let i = 0; i < fx.length; i += 2) { try { const o = JSON.parse(fx[i + 1]); if (o && o.e && o.s) { items.push(o); } } catch (e) { /* skip */ } }
+                return res.status(200).json({ next: String(rx[0]), items });
+            }
             const r = (await redis([["HSCAN", "tm:p", cur, "COUNT", 1000]]))[0] || ["0", []];
             const flat = r[1] || [], pairs = [];
             for (let i = 0; i < flat.length; i += 2) {
