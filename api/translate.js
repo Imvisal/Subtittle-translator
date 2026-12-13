@@ -1417,3 +1417,4 @@ ${JSON.stringify(inputItems)}
 
 };
 module.exports.STOCK_PHRASES = STOCK_PHRASES;
+module.exports.phraseTools = { stockKey, isStock, isLearnable };

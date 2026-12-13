@@ -226,6 +226,14 @@
             </div>
             <div class="card"><h2>Saved phrase list: lines re-used (per day)</h2><div class="chart u" id="chartP"></div><p class="empty" id="phrNote"></p></div>
             <div class="card">
+                <h2>Check a subtitle file</h2>
+                <p class="muted" style="margin:0 0 10px">Choose an English .srt file. It is not translated or saved. You see how many of its lines the saved phrase list already answers (no AI quota) and how many would go to the AI.</p>
+                <div class="row" style="gap:8px;flex-wrap:wrap"><input id="chkFile" type="file" accept=".srt,.txt" style="flex:1 1 220px;min-width:0"><button id="chkGo" type="button">Check the file</button></div>
+                <p class="empty" id="chkMsg"></p>
+                <div id="chkOut"></div>
+            </div>
+
+            <div class="card">
                 <h2>Saved phrase list</h2>
                 <p class="muted" style="margin:0 0 10px">Short lines that are translated once and reused, so they cost no AI quota. "Fixed list" is built in. "Learned" lines were seen 3 times and saved for 120 days. "Waiting" lines are counted but not saved yet.</p>
                 <div class="row" style="gap:8px;flex-wrap:wrap"><button id="lcGo" type="button">Show the list</button><input id="lcFind" type="search" placeholder="Search" style="flex:1 1 180px;min-width:0"></div>
@@ -507,7 +515,7 @@
 
     </div>
 </main>
-<script src="admin.js?v=9"></script>
+<script src="admin.js?v=10"></script>
 <script>
 (function () {
     // a second horizontal scrollbar ABOVE each wide table, kept in sync with the one below

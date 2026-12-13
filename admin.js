@@ -476,6 +476,35 @@
         sec("Waiting to be learned (seen so far)", f(lcData.waiting.map(function (x) { return x.k + "  ×" + x.c; })));
         sec("Fixed list", f(lcData.stock));
     }
+    // "Check a subtitle file": reads an .srt in the browser, the server says how many lines the saved phrase list answers
+    (function () {
+        var go = $("chkGo"), inp = $("chkFile"), msg = $("chkMsg"), out = $("chkOut"); if (!go || !inp) { return; }
+        function blocks(text) {
+            return String(text || "").replace(/^\uFEFF/, "").replace(/\r/g, "").split(/\n{2,}/).map(function (b) {
+                var ls = b.split("\n").filter(function (l) { return l.trim() && !/^\d+$/.test(l.trim()) && l.indexOf("-->") === -1; });
+                return ls.join("\n");
+            }).filter(function (t) { return t.trim(); });
+        }
+        go.addEventListener("click", function () {
+            var f = inp.files && inp.files[0]; if (!f) { msg.textContent = "Choose a .srt file first."; return; }
+            msg.textContent = "Checking..."; out.textContent = ""; go.disabled = true;
+            f.text().then(function (txt) {
+                var lines = blocks(txt); if (!lines.length) { throw new Error("No subtitle lines found in this file."); }
+                return fetch("/api/stats?ready=lccheck", { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" }, body: JSON.stringify({ lines: lines }) });
+            }).then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || "Failed"); } return d; }); }).then(function (d) {
+                msg.textContent = "";
+                var pc = function (n) { return d.total ? (Math.round(n / d.total * 1000) / 10) + "%" : "0%"; };
+                var ul = el("ul", "list");
+                [["Lines in the file", d.total], ["Answered by the saved phrase list (no AI quota)", d.cached + "  (" + pc(d.cached) + ")"], ["Go to the AI", d.ai + "  (" + pc(d.ai) + ")"],
+                 ["  of those: fixed-list phrases not saved yet (saved after the first time)", d.stockNew], ["  of those: short lines still being counted", d.learnable]].forEach(function (x) {
+                    var li = el("li"); li.appendChild(el("span", "", x[0])); li.appendChild(el("span", "", String(x[1]))); ul.appendChild(li);
+                });
+                out.textContent = ""; out.appendChild(ul);
+                if (d.examples && d.examples.cached && d.examples.cached.length) { var p = el("p", "muted", "Examples answered from the list: " + d.examples.cached.join(" | ")); p.style.marginTop = "10px"; out.appendChild(p); }
+            }).catch(function (e) { msg.textContent = e.message || "Failed."; }).then(function () { go.disabled = false; });
+        });
+    })();
+
     function loadTm() {
         var t = $("tmTxt"); if (!t) { return; }
         fetch("/api/stats?ready=tmstat", { headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {

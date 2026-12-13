@@ -789,6 +789,30 @@ module.exports = async function ready(req, res) {
             return res.status(200).json({ next: String(r[0]), pairs });
         }
 
+        if (act === "lccheck" && req.method === "POST") {
+            // "which part of this subtitle file would the saved phrase list answer?" (admin tool, nothing is translated or saved)
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const lines = Array.isArray(req.body && req.body.lines) ? req.body.lines.slice(0, 20000).map(x => String(x || "").slice(0, 400)) : [];
+            if (!lines.length) { return res.status(400).json({ error: "No lines" }); }
+            const T = require("./translate.js").phraseTools;
+            const cand = [], keyOfLine = [];
+            lines.forEach((t, i) => { if (T.isStock(t) || T.isLearnable(t)) { cand.push(i); keyOfLine[i] = T.stockKey("si", "natural", t); } });
+            const keys = Array.from(new Set(cand.map(i => keyOfLine[i]))), have = new Set();
+            for (let i = 0; i < keys.length; i += 500) {
+                const part = keys.slice(i, i + 500), got = (await redis([["MGET"].concat(part)]))[0] || [];
+                part.forEach((k, j) => { if (got[j]) { have.add(k); } });
+            }
+            let cached = 0, stockNew = 0, learnable = 0; const ex = { cached: [], stockNew: [], learnable: [] };
+            cand.forEach(i => {
+                const t = lines[i].replace(/\s+/g, " ").trim();
+                if (have.has(keyOfLine[i])) { cached++; if (ex.cached.length < 12) { ex.cached.push(t); } }
+                else if (T.isStock(lines[i])) { stockNew++; if (ex.stockNew.length < 12) { ex.stockNew.push(t); } }
+                else { learnable++; if (ex.learnable.length < 12) { ex.learnable.push(t); } }
+            });
+            return res.status(200).json({ total: lines.length, cached, stockNew, learnable, ai: lines.length - cached, examples: ex });
+        }
+
         if (act === "lcdel" && req.method === "GET") {
             res.setHeader("Cache-Control", "no-store");
             if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
