@@ -1315,7 +1315,7 @@ ${JSON.stringify(inputItems)}
                 const gT = require("./_google");
                 if (gT.hasRedis()) {
                     const cap = Number((await Promise.race([gT.redis([["GET", "tm:n"]]), new Promise(r => setTimeout(() => r(null), 800))]) || [])[0]) || 0;
-                    if (cap < 120000) {      // a little above the 100,000 target: the writes stop (and cost nothing) once it is reached
+                    if (cap < 200000) {      // a little above the 100,000 target: the writes stop (and cost nothing) once it is reached
                         const seenT = new Set(), cT = [];
                         subtitles.forEach((sub, index) => {
                             const enO = String(sub.text || "").replace(/\s+/g, " ").trim(), si = String(translationMap.get(index) || "").replace(/\s+/g, " ").trim(), en = enO.toLowerCase();
