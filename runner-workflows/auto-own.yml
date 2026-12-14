@@ -18,6 +18,11 @@ on:
         default: "films"
         type: choice
         options: [films, gaps, series]
+      ctx:
+        description: "Was the model trained WITH the line before it (1) or without (0)? The 58.9 model = 0, the 55.9 / 56.3 models = 1"
+        default: "0"
+        type: choice
+        options: ["0", "1"]
       max_per_run:
         description: "At most this many episodes / films"
         default: "10"
@@ -59,7 +64,7 @@ jobs:
           echo "::add-mask::$KEY"
           echo "RUN_OWN_KEY=$KEY" >> "$GITHUB_ENV"
           cd src/hf-space
-          API_KEY="$KEY" THREADS=4 nohup python -m uvicorn app:app --host 127.0.0.1 --port 7860 > ../../model.log 2>&1 &
+          API_KEY="$KEY" CTX="${{ github.event.inputs.ctx }}" THREADS=4 nohup python -m uvicorn app:app --host 127.0.0.1 --port 7860 > ../../model.log 2>&1 &
           for i in $(seq 1 90); do
             if curl -fs http://127.0.0.1:7860/health >/dev/null; then echo "model is up after $((i*5))s"; break; fi
             sleep 5
