@@ -856,6 +856,22 @@ module.exports = async function ready(req, res) {
             } catch (e) { return res.status(502).json({ error: "Model error: " + String(e && e.message || e).slice(0, 160) }); }
         }
 
+        if (act === "ownroute" && req.method === "POST") {
+            // for the "Try our own model" test: which of these lines does the saved phrase list already answer? (read-only, same rules as the real translator)
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const lines = Array.isArray(req.body && req.body.lines) ? req.body.lines.slice(0, 3000).map(x => String(x || "").slice(0, 400)) : [];
+            const T = require("./translate.js").phraseTools;
+            const keyOf = [], cand = [];
+            lines.forEach((t, i) => { if (T.lineShape(t) && (T.isStock(t) || T.isLearnable(t))) { cand.push(i); keyOf[i] = T.stockKey("si", "natural", t); } });
+            const saved = lines.map(() => null);
+            for (let i = 0; i < cand.length; i += 500) {
+                const part = cand.slice(i, i + 500), got = (await redis([["MGET"].concat(part.map(j => keyOf[j]))]))[0] || [];
+                part.forEach((j, n) => { if (got[n]) { saved[j] = T.wearLike(lines[j], String(got[n])); } });
+            }
+            return res.status(200).json({ saved });
+        }
+
         if (act === "lccheck" && req.method === "POST") {
             // "which part of this subtitle file would the saved phrase list answer?" (admin tool, nothing is translated or saved)
             res.setHeader("Cache-Control", "no-store");

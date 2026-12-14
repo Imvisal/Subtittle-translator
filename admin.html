@@ -226,8 +226,8 @@
             </div>
             <div class="card"><h2>Saved phrase list: lines re-used (per day)</h2><div class="chart u" id="chartP"></div><p class="empty" id="phrNote"></p></div>
             <div class="card">
-                <h2>Try our own model</h2>
-                <p class="muted" style="margin:0 0 10px">Start the workflow "Own model test session" in the runner repo (Actions), wait until it says the model is running here, then choose an English .srt: the whole file is translated by our own model (a 1,700-line film takes roughly 10-20 minutes: keep this page open) and you can download the Sinhala .srt.</p>
+                <h2>Translate with saved list + own model + Gemini</h2>
+                <p class="muted" style="margin:0 0 10px">Start the workflow "Own model test session" in the runner repo (Actions), wait until it says the model is running here, then choose an English .srt: the file is translated in three steps: lines the saved phrase list knows, simple lines by our own model, and hard lines (numbers, long sentences, names) by Gemini. At the end you see how many came from each, and you can download the .srt. Keep this page open (a film takes a few minutes).</p>
                 <p style="margin:0 0 8px" id="ownSt">Checking...</p>
                 <div class="row" style="gap:8px;flex-wrap:wrap"><input id="ownFile" type="file" accept=".srt,.txt" style="flex:1 1 220px;min-width:0"><button id="ownGo" type="button">Translate the whole file</button></div>
                 <p class="empty" id="ownMsg"></p>
@@ -524,7 +524,7 @@
 
     </div>
 </main>
-<script src="admin.js?v=14"></script>
+<script src="admin.js?v=15"></script>
 <script>
 (function () {
     // a second horizontal scrollbar ABOVE each wide table, kept in sync with the one below

@@ -514,65 +514,105 @@
                 .catch(function () { st.textContent = ""; });
         }
         stat(); setInterval(function () { if (!document.hidden) { stat(); } }, 30000);
-        var cues = [], outs = [], fname = "";
+        var cues = [], segs = [], fname = "";
         // the same clean-up the site does before translating: [sound] and (notes) go, "NAME:" labels go, cues with nothing left are dropped
         function speaker(line) {
-            var m = String(line).match(/^((?:<[^>]+>\s*)*(?:[-\u2013\u2014]\s*)?(?:<[^>]+>\s*)*)([^\s:<>\d][^:<>\d]{0,23}):(?=\s|$)\s*/);
+            var m = String(line).match(/^((?:<[^>]+>\s*)*(?:[-–—]\s*)?(?:<[^>]+>\s*)*)([^\s:<>\d][^:<>\d]{0,23}):(?=\s|$)\s*/);
             if (!m) { return line; }
             var label = m[2].trim(); if (!label || label.split(/\s+/).length > 3 || /[.!?,]/.test(label)) { return line; }
             return m[1] + String(line).slice(m[0].length);
         }
+        function plain(t) { return String(t).replace(/<[^>]+>/g, "").replace(/^[-–—]\s*/, "").replace(/\s+/g, " ").trim(); }
         function parse(text) {
-            return String(text || "").replace(/^\uFEFF/, "").replace(/\r/g, "").split(/\n{2,}/).map(function (b) {
+            return String(text || "").replace(/^﻿/, "").replace(/\r/g, "").split(/\n{2,}/).map(function (b) {
                 var ls = b.split("\n").filter(function (l) { return l.trim(); }), time = "", body = [];
                 ls.forEach(function (l) { if (l.indexOf("-->") !== -1) { time = l.trim(); } else if (!/^\d+$/.test(l.trim()) || time) { body.push(l); } });
                 if (!time) { return null; }
-                var lines = body.join("\n").replace(/\[[^\]]*\]/g, "").replace(/\([^)]*\)/g, "").replace(/[\u266A\u266B]/g, "").split("\n")
+                var lines = body.join("\n").replace(/\[[^\]]*\]/g, "").replace(/\([^)]*\)/g, "").replace(/[♪♫]/g, "").split("\n")
                     .map(function (l) { return speaker(l).replace(/[ \t]+/g, " ").trim(); })
-                    .filter(function (l) { return l && !/^(?:<[^>]+>\s*)*[-\u2013\u2014]?\s*(?:<\/[^>]+>\s*)*$/.test(l); });
-                if (lines.length === 1) { lines[0] = lines[0].replace(/^((?:<[^>]+>)*)[-\u2013\u2014]\s+/, "$1"); }
+                    .filter(function (l) { return l && !/^(?:<[^>]+>\s*)*[-–—]?\s*(?:<\/[^>]+>\s*)*$/.test(l); });
+                if (lines.length === 1) { lines[0] = lines[0].replace(/^((?:<[^>]+>)*)[-–—]\s+/, "$1"); }
                 return lines.length ? { time: time, lines: lines } : null;
             }).filter(Boolean);
         }
-        function srt() { return cues.map(function (c, i) { return (i + 1) + "\n" + c.time + "\n" + c.res.join("\n") + "\n"; }).join("\n"); }
+        // one cue = one unit (a sentence split over two lines is translated as one sentence); a cue of "- a / - b" is two units
+        function makeSegs() {
+            segs = [];
+            cues.forEach(function (c, ci) {
+                var dlg = c.lines.length > 1 && c.lines.every(function (l) { return /^(?:<[^>]+>\s*)*[-–—]\s/.test(l); });
+                var groups = dlg ? c.lines.map(function (l) { return [l]; }) : [c.lines];
+                c.parts = groups.map(function (g, gi) {
+                    var raw = g.join(" "), sg = { ci: ci, gi: gi, text: plain(raw), dash: dlg, italic: /^\s*<i>/i.test(g[0]) && /<\/i>\s*$/i.test(g[g.length - 1]), src: "", out: "" };
+                    segs.push(sg); return sg;
+                });
+            });
+        }
+        // lines that the small model does badly go to Gemini: numbers, long sentences, names in the middle of a sentence
+        function hard(t) {
+            var w = t.split(/\s+/);
+            if (/\d/.test(t) || w.length > 12 || t.length > 80) { return true; }
+            for (var i = 1; i < w.length; i++) { if (/^[A-Z][a-z]{2,}/.test(w[i]) && !/[.!?]$/.test(w[i - 1]) && w[i] !== "I") { return true; } }
+            return false;
+        }
+        function wear(sg, t) {
+            t = String(t || "").trim();
+            if (sg.dash && !/^[-–—]\s/.test(t)) { t = "- " + t; }
+            if (sg.italic && !/^<i>/i.test(t)) { t = "<i>" + t + "</i>"; }
+            return t;
+        }
+        function srt() { return cues.map(function (c, i) { return (i + 1) + "\n" + c.time + "\n" + c.parts.map(function (p) { return p.out; }).join("\n") + "\n"; }).join("\n"); }
+        function post(path, body) {
+            return fetch(path, { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) })
+                .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || "Failed"); } return d; }); });
+        }
+        function chain(items, size, fn) {
+            var p = Promise.resolve();
+            for (var s = 0; s < items.length; s += size) { (function (s) { p = p.then(function () { return fn(items.slice(s, s + size), s); }); })(s); }
+            return p;
+        }
         go.textContent = "Translate the whole file";
         go.addEventListener("click", function () {
             var f = inp.files && inp.files[0]; if (!f) { msg.textContent = "Choose a .srt file first."; return; }
-            out.textContent = ""; go.disabled = true; fname = f.name.replace(/\.[^.]+$/, ""); outs = [];
-            var t0 = Date.now(), CH = 30, units = [];
+            out.textContent = ""; go.disabled = true; fname = f.name.replace(/\.[^.]+$/, "");
+            var t0 = Date.now(), sec = function () { return Math.round((Date.now() - t0) / 1000) + " s"; }, geminiFail = 0;
             f.text().then(function (txt) {
                 cues = parse(txt); if (!cues.length) { throw new Error("No subtitle lines found."); }
-                cues.forEach(function (c, ci) { c.res = c.lines.slice(); c.lines.forEach(function (l, li) { units.push({ ci: ci, li: li, raw: l }); }); });
-                var p = Promise.resolve();
-                for (var s = 0; s < units.length; s += CH) {
-                    (function (s) {
-                        p = p.then(function () {
-                            msg.textContent = "Translating... " + Math.min(s, units.length) + " / " + units.length + " lines (" + Math.round((Date.now() - t0) / 1000) + " s)";
-                            var part = units.slice(s, s + CH).map(function (u) { return u.raw.replace(/<[^>]+>/g, "").replace(/^[-\u2013\u2014]\s*/, ""); });
-                            return fetch("/api/stats?ready=owntest", { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" }, body: JSON.stringify({ lines: part }) })
-                                .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || "Failed"); } return d; }); })
-                                .then(function (d) {
-                                    d.out.forEach(function (o, i) {
-                                        var u = units[s + i], raw = u.raw, t = String(o || "").trim();
-                                        if (/^(?:<[^>]+>\s*)*[-\u2013\u2014]\s/.test(raw) || /^[-\u2013\u2014]\s/.test(raw.replace(/<[^>]+>/g, ""))) { t = "- " + t; }
-                                        if (/^\s*(<i>)/i.test(raw) && /(<\/i>)\s*$/i.test(raw)) { t = "<i>" + t + "</i>"; }
-                                        cues[u.ci].res[u.li] = t; outs.push(t);
-                                    });
-                                });
-                        });
-                    })(s);
-                }
-                return p;
+                makeSegs();
+                msg.textContent = "1/3 Checking the saved phrase list...";
+                return post("/api/stats?ready=ownroute", { lines: segs.map(function (g) { return g.text; }) });
+            }).then(function (d) {
+                segs.forEach(function (g, i) { if (d.saved && d.saved[i]) { g.src = "S"; g.out = wear(g, d.saved[i]); } else if (hard(g.text)) { g.src = "G"; } else { g.src = "M"; } });
+                var gem = segs.filter(function (g) { return g.src === "G"; });
+                return chain(gem, 30, function (part, s) {
+                    msg.textContent = "2/3 Gemini: " + s + " / " + gem.length + " lines (" + sec() + ")";
+                    var send = part.map(function (g, i) { return { index: i, text: g.text }; });
+                    return post("/api/translate", { subtitles: send, language: "si", style: "natural", title: fname.replace(/[._]+/g, " ").slice(0, 100), job: "own-model test " + fname.slice(0, 40) })
+                        .then(function (r) { (r.subtitles || []).forEach(function (o) { var g = part[o.index]; if (g && o.text) { g.out = wear(g, o.text); } }); })
+                        .catch(function () { geminiFail++; });       // those lines go to the model below
+                });
             }).then(function () {
-                var left = 0; outs.forEach(function (o) { if (/[A-Za-z]{4,}/.test(String(o).replace(/<[^>]+>/g, ""))) { left++; } });
-                msg.textContent = "Done: " + cues.length + " subtitles (" + units.length + " lines) in " + Math.round((Date.now() - t0) / 1000) + " s. Lines with English words left: " + left + ".";
-                var dl = el("button", "", "Download the Sinhala .srt"); dl.type = "button"; dl.style.marginBottom = "10px";
-                dl.addEventListener("click", function () { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([srt()], { type: "text/plain;charset=utf-8" })); a.download = fname + ".Sinhala.own-model.srt"; a.click(); });
+                var rest = segs.filter(function (g) { return !g.out; });
+                rest.forEach(function (g) { if (g.src === "G") { g.src = "M*"; } });
+                return chain(rest, 30, function (part, s) {
+                    msg.textContent = "3/3 Own model: " + s + " / " + rest.length + " lines (" + sec() + ")";
+                    return post("/api/stats?ready=owntest", { lines: part.map(function (g) { return g.text; }) })
+                        .then(function (d) { d.out.forEach(function (o, i) { part[i].out = wear(part[i], o); }); });
+                });
+            }).then(function () {
+                var n = { S: 0, M: 0, G: 0, "M*": 0 }; segs.forEach(function (g) { n[g.src]++; });
+                var total = segs.length, pc = function (x) { return x + "  (" + (Math.round(x / total * 1000) / 10) + "%)"; };
+                msg.textContent = "Done in " + sec() + ": " + cues.length + " subtitles, " + total + " parts.";
+                var ul = el("ul", "list");
+                [["Saved phrase list (free, no AI)", pc(n.S)], ["Own model", pc(n.M)], ["Gemini", pc(n.G)], ["Own model instead of Gemini (Gemini failed)", pc(n["M*"])]].forEach(function (x) { var li = el("li"); li.appendChild(el("span", "", x[0])); li.appendChild(el("span", "", String(x[1]))); ul.appendChild(li); });
+                out.appendChild(ul);
+                var dl = el("button", "", "Download the Sinhala .srt"); dl.type = "button"; dl.style.margin = "10px 0";
+                dl.addEventListener("click", function () { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([srt()], { type: "text/plain;charset=utf-8" })); a.download = fname + ".Sinhala.mixed.srt"; a.click(); });
                 out.appendChild(dl);
                 var box = el("div", "list");
-                cues.forEach(function (c) { var row = el("div"); row.style.cssText = "padding:8px 0;border-bottom:1px solid rgba(127,127,127,.2)"; var a = el("div", "muted", c.lines.join(" / ")), b = el("div", "", c.res.join(" / ")); b.style.fontWeight = "600"; row.appendChild(a); row.appendChild(b); box.appendChild(row); });
+                var lab = { S: "saved", M: "model", G: "Gemini", "M*": "model*" };
+                cues.forEach(function (c) { var row = el("div"); row.style.cssText = "padding:8px 0;border-bottom:1px solid rgba(127,127,127,.2)"; row.appendChild(el("div", "muted", c.lines.join(" / "))); var b = el("div", "", c.parts.map(function (p) { return p.out; }).join(" / ")); b.style.fontWeight = "600"; row.appendChild(b); row.appendChild(el("div", "muted", c.parts.map(function (p) { return lab[p.src]; }).join(" + "))); box.appendChild(row); });
                 box.style.maxHeight = "600px"; box.style.overflow = "auto"; out.appendChild(box);
-            }).catch(function (e) { msg.textContent = (e.message || "Failed.") + " (" + outs.length + " lines were done)"; }).then(function () { go.disabled = false; });
+            }).catch(function (e) { msg.textContent = (e.message || "Failed."); }).then(function () { go.disabled = false; });
         });
     })();
 
