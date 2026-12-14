@@ -62,7 +62,9 @@ async function ownLines(items, ov) {
     }
     // a line that came back empty / without Sinhala letters is not usable: the whole chunk goes to the old fallback instead
     items.forEach((it, i) => { if (/[A-Za-z]{3}/.test(clean(it.text)) && !/[\u0D80-\u0DFF]/.test(out[i] || "")) { throw new Error("own model: no Sinhala in line " + i); } });
-    return items.map((it, i) => ({ index: it.index, text: String(out[i] || "") }));
+    // the model leaves out the joiner letter of "ෆ්‍රෙන්ච්" / "ප්‍රදේශය" / "ඩ්‍රයිවර්" and puts a space there instead: one letter with a hal-kanda, space, ර / ය -> joined again
+    const fixJoin = t => String(t || "").replace(/(^|[\s"'(\-])([\u0D9A-\u0DC6]\u0DCA) ([\u0DBB\u0DBA])/g, "$1$2\u200D$3");
+    return items.map((it, i) => ({ index: it.index, text: fixJoin(out[i]) }));
 }
 
 // Cloudflare Workers AI: one text per request, so a few run at the same time.
