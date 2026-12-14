@@ -821,6 +821,41 @@ module.exports = async function ready(req, res) {
             return res.status(200).json({ ok: true, counted: want.length, alreadySaved: have.size, seeded });
         }
 
+        if (act === "ownreg" && req.method === "POST") {
+            // the runner (workflow "Own model test session") tells the site where its model is for the next ~50 minutes
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const u = String(req.body && req.body.url || ""), k = String(req.body && req.body.key || "");
+            if (!/^https:\/\/[a-z0-9.-]+$/i.test(u) || k.length < 10 || k.length > 100) { return res.status(400).json({ error: "Bad request" }); }
+            await redis([["SET", "own:live", JSON.stringify({ url: u, key: k, at: Date.now() }), "EX", 3000]]);
+            return res.status(200).json({ ok: true });
+        }
+
+        if (act === "ownstat" && req.method === "GET") {
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const v = (await redis([["GET", "own:live"]]))[0];
+            let live = null; try { live = v ? JSON.parse(v) : null; } catch (e) { live = null; }
+            return res.status(200).json({ live: !!live, since: live ? live.at : 0 });
+        }
+
+        if (act === "owntest" && req.method === "POST") {
+            // admin test: translate some lines of an .srt with our own model (running in the runner session) and show them next to the English
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const v = (await redis([["GET", "own:live"]]))[0];
+            let live = null; try { live = v ? JSON.parse(v) : null; } catch (e) { live = null; }
+            if (!live) { return res.status(409).json({ error: "The model is not running. Start the workflow \"Own model test session\" in the runner repo first." }); }
+            const lines = Array.isArray(req.body && req.body.lines) ? req.body.lines.slice(0, 60).map(x => String(x || "").slice(0, 300)) : [];
+            if (!lines.length) { return res.status(400).json({ error: "No lines" }); }
+            const mt = require("./_mt.js");
+            try {
+                const t0 = Date.now();
+                const out = await mt.translateLines(lines.map((t, i) => ({ index: i, text: t })), "si", { url: live.url, key: live.key });
+                return res.status(200).json({ ok: true, ms: Date.now() - t0, out: out.map(o => o.text) });
+            } catch (e) { return res.status(502).json({ error: "Model error: " + String(e && e.message || e).slice(0, 160) }); }
+        }
+
         if (act === "lccheck" && req.method === "POST") {
             // "which part of this subtitle file would the saved phrase list answer?" (admin tool, nothing is translated or saved)
             res.setHeader("Cache-Control", "no-store");

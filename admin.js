@@ -505,6 +505,37 @@
         });
     })();
 
+    // "Try our own model": needs the runner session (workflow own-session.yml) to be running
+    (function () {
+        var go = $("ownGo"), inp = $("ownFile"), msg = $("ownMsg"), out = $("ownOut"), st = $("ownSt"); if (!go || !inp) { return; }
+        function stat() {
+            fetch("/api/stats?ready=ownstat", { headers: { "x-admin-key": KEY } }).then(function (r) { return r.json(); })
+                .then(function (d) { st.textContent = d.live ? "The model is running (started " + Math.round((Date.now() - d.since) / 60000) + " min ago)." : "The model is not running. Start the workflow in the runner repo."; })
+                .catch(function () { st.textContent = ""; });
+        }
+        stat(); setInterval(function () { if (!document.hidden) { stat(); } }, 30000);
+        function blocks(text) {
+            return String(text || "").replace(/^\uFEFF/, "").replace(/\r/g, "").split(/\n{2,}/).map(function (b) {
+                return b.split("\n").filter(function (l) { return l.trim() && !/^\d+$/.test(l.trim()) && l.indexOf("-->") === -1; }).join(" ");
+            }).filter(function (t) { return t.trim(); });
+        }
+        go.addEventListener("click", function () {
+            var f = inp.files && inp.files[0]; if (!f) { msg.textContent = "Choose a .srt file first."; return; }
+            msg.textContent = "Translating (the first call can take a minute)..."; out.textContent = ""; go.disabled = true;
+            var lines;
+            f.text().then(function (txt) {
+                var all = blocks(txt); if (!all.length) { throw new Error("No subtitle lines found."); }
+                lines = all.slice(Math.min(30, Math.floor(all.length / 4)), Math.min(30, Math.floor(all.length / 4)) + 40);   // a piece from the start of the story, not the credits
+                return fetch("/api/stats?ready=owntest", { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" }, body: JSON.stringify({ lines: lines }) });
+            }).then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || "Failed"); } return d; }); }).then(function (d) {
+                msg.textContent = lines.length + " lines in " + (Math.round(d.ms / 100) / 10) + " s.";
+                var box = el("div", "list");
+                lines.forEach(function (t, i) { var row = el("div"); row.style.cssText = "padding:8px 0;border-bottom:1px solid rgba(127,127,127,.2)"; var a = el("div", "muted", t), b = el("div", "", d.out[i] || ""); b.style.fontWeight = "600"; row.appendChild(a); row.appendChild(b); box.appendChild(row); });
+                out.appendChild(box);
+            }).catch(function (e) { msg.textContent = e.message || "Failed."; }).then(function () { go.disabled = false; });
+        });
+    })();
+
     (function () {
         var b = $("lcSeed"), m = $("lcSeedMsg"); if (!b) { return; }
         b.addEventListener("click", function () {

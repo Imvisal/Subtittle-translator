@@ -226,6 +226,14 @@
             </div>
             <div class="card"><h2>Saved phrase list: lines re-used (per day)</h2><div class="chart u" id="chartP"></div><p class="empty" id="phrNote"></p></div>
             <div class="card">
+                <h2>Try our own model</h2>
+                <p class="muted" style="margin:0 0 10px">Start the workflow "Own model test session" in the runner repo (Actions), wait until it says the model is running here, then choose an English .srt: the first lines are translated by our own model and shown next to the English.</p>
+                <p style="margin:0 0 8px" id="ownSt">Checking...</p>
+                <div class="row" style="gap:8px;flex-wrap:wrap"><input id="ownFile" type="file" accept=".srt,.txt" style="flex:1 1 220px;min-width:0"><button id="ownGo" type="button">Translate 40 lines</button></div>
+                <p class="empty" id="ownMsg"></p>
+                <div id="ownOut"></div>
+            </div>
+            <div class="card">
                 <h2>Check a subtitle file</h2>
                 <p class="muted" style="margin:0 0 10px">Choose an English .srt file. It is not translated or saved. You see how many of its lines the saved phrase list already answers (no AI quota) and how many would go to the AI.</p>
                 <div class="row" style="gap:8px;flex-wrap:wrap"><input id="chkFile" type="file" accept=".srt,.txt" style="flex:1 1 220px;min-width:0"><button id="chkGo" type="button">Check the file</button></div>
@@ -516,7 +524,7 @@
 
     </div>
 </main>
-<script src="admin.js?v=11"></script>
+<script src="admin.js?v=12"></script>
 <script>
 (function () {
     // a second horizontal scrollbar ABOVE each wide table, kept in sync with the one below
