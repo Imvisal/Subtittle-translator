@@ -38,9 +38,30 @@ function spokenSinhala(text) {
 
 const hasCloudflare = () => !!(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
 const hasAzure = () => !!process.env.AZURE_TRANSLATOR_KEY;
+// our own fine-tuned model (hf-space/): OWN_MT_URL = https://<name>.hf.space   OWN_MT_KEY = the Space's API_KEY. Tried first for Sinhala; any trouble -> the old fallback below.
+const hasOwn = () => !!(process.env.OWN_MT_URL && process.env.OWN_MT_KEY) && String(process.env.OWN_MT || "").toLowerCase() !== "off";
 
 function enabled() {
-    return (hasCloudflare() || hasAzure()) && String(process.env.MT_FALLBACK || "").toLowerCase() !== "off";
+    return (hasOwn() || hasCloudflare() || hasAzure()) && String(process.env.MT_FALLBACK || "").toLowerCase() !== "off";
+}
+
+async function ownLines(items) {
+    const clean = t => String(t == null ? "" : t).replace(/<[^>]+>/g, "").replace(/\{\\[^}]*\}/g, "").replace(/\s+/g, " ").trim();
+    const lines = items.map((it, i) => ({ prev: i > 0 && items[i - 1].index === it.index - 1 ? clean(items[i - 1].text) : "", text: clean(it.text) }));
+    const out = [];
+    for (let i = 0; i < lines.length; i += 60) {                   // the Space takes at most 60 lines at once
+        const r = await fetch(String(process.env.OWN_MT_URL).replace(/\/+$/, "") + "/translate", {
+            method: "POST", headers: { "Content-Type": "application/json", "x-api-key": process.env.OWN_MT_KEY },
+            body: JSON.stringify({ lines: lines.slice(i, i + 60) }), signal: AbortSignal.timeout(40000)
+        });
+        if (!r.ok) { throw new Error("own model " + r.status); }
+        const j = await r.json();
+        if (!j || !Array.isArray(j.out) || j.out.length !== Math.min(60, lines.length - i)) { throw new Error("own model: wrong answer"); }
+        out.push(...j.out);
+    }
+    // a line that came back empty / without Sinhala letters is not usable: the whole chunk goes to the old fallback instead
+    items.forEach((it, i) => { if (/[A-Za-z]{3}/.test(clean(it.text)) && !/[\u0D80-\u0DFF]/.test(out[i] || "")) { throw new Error("own model: no Sinhala in line " + i); } });
+    return items.map((it, i) => ({ index: it.index, text: String(out[i] || "") }));
 }
 
 // Cloudflare Workers AI: one text per request, so a few run at the same time.
@@ -92,6 +113,10 @@ async function translateLines(items, language) {
 
 async function translateLinesRaw(items, language) {
     const to = language === "ta" ? "ta" : "si";
+    if (to === "si" && hasOwn()) {
+        try { return await ownLines(items); }
+        catch (e) { if (!hasCloudflare() && !hasAzure()) { throw e; } /* the old fallback answers this chunk */ }
+    }
     if (hasCloudflare()) { return cloudflareLines(items, to); }
     const clean = t => String(t == null ? "" : t).replace(/<[^>]+>/g, "").replace(/\{\\[^}]*\}/g, "");
     const body = items.map(it => ({ Text: clean(it.text) }));
@@ -146,7 +171,7 @@ async function llmText(prompt) {
 
 function provider() {
     if (String(process.env.MT_FALLBACK || "").toLowerCase() === "off") { return "off"; }
-    return hasCloudflare() ? "cloudflare" : (hasAzure() ? "azure" : "none");
+    return hasOwn() ? "own model" + (hasCloudflare() ? " (then cloudflare)" : (hasAzure() ? " (then azure)" : "")) : (hasCloudflare() ? "cloudflare" : (hasAzure() ? "azure" : "none"));
 }
 
 const SAMPLE = [
