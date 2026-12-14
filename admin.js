@@ -514,25 +514,45 @@
                 .catch(function () { st.textContent = ""; });
         }
         stat(); setInterval(function () { if (!document.hidden) { stat(); } }, 30000);
-        function blocks(text) {
+        var cues = [], outs = [], fname = "";
+        function parse(text) {
             return String(text || "").replace(/^\uFEFF/, "").replace(/\r/g, "").split(/\n{2,}/).map(function (b) {
-                return b.split("\n").filter(function (l) { return l.trim() && !/^\d+$/.test(l.trim()) && l.indexOf("-->") === -1; }).join(" ");
-            }).filter(function (t) { return t.trim(); });
+                var ls = b.split("\n").filter(function (l) { return l.trim(); }), time = "", body = [];
+                ls.forEach(function (l) { if (l.indexOf("-->") !== -1) { time = l.trim(); } else if (!/^\d+$/.test(l.trim()) || time) { body.push(l); } });
+                return { time: time, text: body.join(" ").replace(/\s+/g, " ").trim() };
+            }).filter(function (c) { return c.time && c.text; });
         }
+        function srt() { return cues.map(function (c, i) { return (i + 1) + "\n" + c.time + "\n" + (outs[i] || c.text) + "\n"; }).join("\n"); }
+        go.textContent = "Translate the whole file";
         go.addEventListener("click", function () {
             var f = inp.files && inp.files[0]; if (!f) { msg.textContent = "Choose a .srt file first."; return; }
-            msg.textContent = "Translating (the first call can take a minute)..."; out.textContent = ""; go.disabled = true;
-            var lines;
+            out.textContent = ""; go.disabled = true; fname = f.name.replace(/\.[^.]+$/, ""); outs = [];
+            var t0 = Date.now(), CH = 30;
             f.text().then(function (txt) {
-                var all = blocks(txt); if (!all.length) { throw new Error("No subtitle lines found."); }
-                lines = all.slice(Math.min(30, Math.floor(all.length / 4)), Math.min(30, Math.floor(all.length / 4)) + 40);   // a piece from the start of the story, not the credits
-                return fetch("/api/stats?ready=owntest", { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" }, body: JSON.stringify({ lines: lines }) });
-            }).then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || "Failed"); } return d; }); }).then(function (d) {
-                msg.textContent = lines.length + " lines in " + (Math.round(d.ms / 100) / 10) + " s.";
+                cues = parse(txt); if (!cues.length) { throw new Error("No subtitle lines found."); }
+                var p = Promise.resolve();
+                for (var s = 0; s < cues.length; s += CH) {
+                    (function (s) {
+                        p = p.then(function () {
+                            msg.textContent = "Translating... " + Math.min(s, cues.length) + " / " + cues.length + " lines (" + Math.round((Date.now() - t0) / 1000) + " s)";
+                            var part = cues.slice(s, s + CH).map(function (c) { return c.text.replace(/<[^>]+>/g, ""); });
+                            return fetch("/api/stats?ready=owntest", { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" }, body: JSON.stringify({ lines: part }) })
+                                .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || "Failed"); } return d; }); })
+                                .then(function (d) { d.out.forEach(function (o, i) { outs[s + i] = o; }); });
+                        });
+                    })(s);
+                }
+                return p;
+            }).then(function () {
+                var left = 0; outs.forEach(function (o, i) { if (/[A-Za-z]{4,}/.test(o || "")) { left++; } });
+                msg.textContent = "Done: " + cues.length + " lines in " + Math.round((Date.now() - t0) / 1000) + " s. Lines with English words left: " + left + ".";
+                var dl = el("button", "", "Download the Sinhala .srt"); dl.type = "button"; dl.style.marginBottom = "10px";
+                dl.addEventListener("click", function () { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([srt()], { type: "text/plain;charset=utf-8" })); a.download = fname + ".Sinhala.own-model.srt"; a.click(); });
+                out.appendChild(dl);
                 var box = el("div", "list");
-                lines.forEach(function (t, i) { var row = el("div"); row.style.cssText = "padding:8px 0;border-bottom:1px solid rgba(127,127,127,.2)"; var a = el("div", "muted", t), b = el("div", "", d.out[i] || ""); b.style.fontWeight = "600"; row.appendChild(a); row.appendChild(b); box.appendChild(row); });
-                out.appendChild(box);
-            }).catch(function (e) { msg.textContent = e.message || "Failed."; }).then(function () { go.disabled = false; });
+                cues.forEach(function (c, i) { var row = el("div"); row.style.cssText = "padding:8px 0;border-bottom:1px solid rgba(127,127,127,.2)"; var a = el("div", "muted", c.text), b = el("div", "", outs[i] || ""); b.style.fontWeight = "600"; row.appendChild(a); row.appendChild(b); box.appendChild(row); });
+                box.style.maxHeight = "600px"; box.style.overflow = "auto"; out.appendChild(box);
+            }).catch(function (e) { msg.textContent = (e.message || "Failed.") + " (" + outs.filter(Boolean).length + " lines were done)"; }).then(function () { go.disabled = false; });
         });
     })();
 
