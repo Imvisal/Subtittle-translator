@@ -10,6 +10,8 @@
     if (document.documentElement.lang !== "en") return;
     if (!document.body || document.body.getAttribute("data-ads") !== "on") return;
     if (/^(capacitor|file|app):/.test(location.protocol)) return;
+    try { if (localStorage.getItem("sinsubz-web-premium") > String(Date.now())) return; } catch (e) { /* no storage: load it */ }
+    if (document.documentElement.classList.contains("is-premium")) return;
     var s = document.createElement("script");
     s.async = true;
     s.crossOrigin = "anonymous";

@@ -4,6 +4,10 @@
 (function () {
     "use strict";
     if (/^(capacitor|file|app):/.test(location.protocol) || !document.body) { return; }
+    /* Premium members never see ads: the saved Premium flag, or the is-premium class (set by the account script once it knows); a late class also hides ads already added */
+    try { if (localStorage.getItem("sinsubz-web-premium") > String(Date.now())) { return; } } catch (e) { /* no storage: show it */ }
+    if (document.documentElement.classList.contains("is-premium")) { return; }
+    try { var pst = document.createElement("style"); pst.textContent = ".is-premium .ad300,.is-premium #homeAd{display:none!important}"; document.head.appendChild(pst); } catch (e) { /* ignore */ }
     var tp = document.querySelector(".tp-wrap");
     var home = document.getElementById("homeAd");          // the home page: ONE native ad above the footer (never near the search / buttons)
     var host = tp || document.querySelector("main.legal-container") || home;
