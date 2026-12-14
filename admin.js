@@ -583,7 +583,7 @@
             }).then(function (d) {
                 segs.forEach(function (g, i) { if (d.saved && d.saved[i]) { g.src = "S"; g.out = wear(g, d.saved[i]); } else if (hard(g.text)) { g.src = "G"; } else { g.src = "M"; } });
                 var gem = segs.filter(function (g) { return g.src === "G"; });
-                return chain(gem, 30, function (part, s) {
+                return chain(gem, 15, function (part, s) {
                     msg.textContent = "2/3 Gemini: " + s + " / " + gem.length + " lines (" + sec() + ")";
                     var send = part.map(function (g, i) { return { number: i + 1, timestamp: "00:00:00,000 --> 00:00:01,000", text: g.text }; });
                     return post("/api/translate", { subtitles: send, language: "si", style: "natural", title: fname.replace(/[._]+/g, " ").slice(0, 100), job: "own-model test " + fname.slice(0, 40) })
