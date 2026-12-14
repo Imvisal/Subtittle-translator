@@ -13,7 +13,13 @@ function ipOf(req) {
 async function guard(req, res, o) {
     if (adm.isAdmin(req)) { return false; }
     const ip = ipOf(req);
-    if ((o.perMin && await overLimit(o.kind + "m", ip, o.perMin, 60)) || (o.perHour && await overLimit(o.kind + "h", ip, o.perHour, 3600)) || (o.perDay && await overLimit(o.kind + "d", ip, o.perDay, 86400))) {
+    // the per-minute / per-hour / per-day counters are asked at the same time (one round trip to Redis instead of up to three in a row)
+    const over = await Promise.all([
+        o.perMin ? overLimit(o.kind + "m", ip, o.perMin, 60) : false,
+        o.perHour ? overLimit(o.kind + "h", ip, o.perHour, 3600) : false,
+        o.perDay ? overLimit(o.kind + "d", ip, o.perDay, 86400) : false
+    ]);
+    if (over.some(Boolean)) {
         res.setHeader("Cache-Control", "no-store");
         res.status(429).json({ error: "Too many requests. Please wait a while and try again." });
         return true;

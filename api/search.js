@@ -71,81 +71,21 @@ async function searchHandler(req, res) {
             });
         }
 
-        if (await omdbBlocked()) {
+        // the "OMDb is blocked" flag and both OMDb searches (film + series) run at the same time: one wait instead of three in a row
+        const omdbGet = type => {
+            const u = new URL("https://www.omdbapi.com/");
+            u.searchParams.set("apikey", apiKey);
+            u.searchParams.set("s", query);
+            u.searchParams.set("page", "1");
+            u.searchParams.set("type", type);
+            return fetch(u).then(r => r.json()).catch(() => ({ Response: "False", Error: "OMDb unreachable" }));
+        };
+        const [blocked, movieData, tvData] = await Promise.all([omdbBlocked(), omdbGet("movie"), omdbGet("series")]);
+
+        if (blocked) {
             const alt = await tmdbSearch(query).catch(() => null);
             if (alt && alt.length) { logSearch(req); return res.status(200).json({ results: alt }); }
         }
-
-        const url =
-            new URL("https://www.omdbapi.com/");
-
-        url.searchParams.set(
-            "apikey",
-            apiKey
-        );
-
-        url.searchParams.set(
-            "s",
-            query
-        );
-
-        url.searchParams.set(
-            "page",
-            "1"
-        );
-
-        url.searchParams.set(
-            "type",
-            "movie"
-        );
-
-
-        // --------------------------------------------------
-        // MOVIE SEARCH
-        // --------------------------------------------------
-
-        const movieResponse =
-            await fetch(url);
-
-        const movieData =
-            await movieResponse.json();
-
-
-        // --------------------------------------------------
-        // TV / SERIES SEARCH
-        // --------------------------------------------------
-
-        const tvURL =
-            new URL(
-                "https://www.omdbapi.com/"
-            );
-
-        tvURL.searchParams.set(
-            "apikey",
-            apiKey
-        );
-
-        tvURL.searchParams.set(
-            "s",
-            query
-        );
-
-        tvURL.searchParams.set(
-            "page",
-            "1"
-        );
-
-        tvURL.searchParams.set(
-            "type",
-            "series"
-        );
-
-
-        const tvResponse =
-            await fetch(tvURL);
-
-        const tvData =
-            await tvResponse.json();
 
 
         // --------------------------------------------------
@@ -298,3 +238,4 @@ module.exports = async function handler(req, res) {
         if (logging) { await logging; }
     }
 };
+module.exports.logSearch = logSearch;     // the Cloudflare Worker counts cached searches too (demand signal for the runner)

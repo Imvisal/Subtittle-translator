@@ -54,6 +54,32 @@ export default {
         if (p.startsWith("/api/")) {
             const name = p.slice(5).replace(/\/.*$/, "");
             const h = Object.prototype.hasOwnProperty.call(HANDLERS, name) ? HANDLERS[name] : null;
+            if (name === "search" && request.method === "GET" && h) {
+                // film / series search: the same search by many people is answered from this data centre's cache for 30 minutes (no Redis, no OMDb call)
+                const q = String(url.searchParams.get("query") || "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 100);
+                if (q) {
+                    const cache = caches.default, key = new Request("https://cache.sinsubz.internal/search?q=" + encodeURIComponent(q));
+                    let hit = null;
+                    try { hit = await cache.match(key); } catch (e) { /* no cache here (workers.dev): go on without it */ }
+                    if (hit) {
+                        try { if (h.logSearch) { ctx.waitUntil(h.logSearch({ query: { query: q } })); } } catch (e) { /* ignore */ }
+                        return withHeaders(new Response(hit.body, hit), p);
+                    }
+                    res = await run(h.default || h, request, ctx);
+                    if (res.status === 200) {
+                        ctx.waitUntil((async () => {
+                            try {
+                                const txt = await res.clone().text();
+                                const d = JSON.parse(txt);
+                                if (d && Array.isArray(d.results) && d.results.length) {
+                                    await cache.put(key, new Response(txt, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=1800" } }));
+                                }
+                            } catch (e) { /* not cached: the next search just asks again */ }
+                        })());
+                    }
+                    return withHeaders(res, p);
+                }
+            }
             res = h ? await run(h.default || h, request, ctx) : new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: { "content-type": "application/json" } });
         } else if (/^\/(film|tv)\/[^/]+$/.test(p)) {
             res = await viaStats(request, "?ready=page&slug=" + encodeURIComponent(decodeURIComponent(p.split("/")[2])), ctx);
