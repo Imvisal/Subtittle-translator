@@ -574,7 +574,7 @@
         go.addEventListener("click", function () {
             var f = inp.files && inp.files[0]; if (!f) { msg.textContent = "Choose a .srt file first."; return; }
             out.textContent = ""; go.disabled = true; fname = f.name.replace(/\.[^.]+$/, "");
-            var t0 = Date.now(), sec = function () { return Math.round((Date.now() - t0) / 1000) + " s"; }, geminiFail = 0;
+            var t0 = Date.now(), sec = function () { return Math.round((Date.now() - t0) / 1000) + " s"; }, geminiFail = 0, geminiErr = "";
             f.text().then(function (txt) {
                 cues = parse(txt); if (!cues.length) { throw new Error("No subtitle lines found."); }
                 makeSegs();
@@ -588,7 +588,7 @@
                     var send = part.map(function (g, i) { return { index: i, text: g.text }; });
                     return post("/api/translate", { subtitles: send, language: "si", style: "natural", title: fname.replace(/[._]+/g, " ").slice(0, 100), job: "own-model test " + fname.slice(0, 40) })
                         .then(function (r) { (r.subtitles || []).forEach(function (o) { var g = part[o.index]; if (g && o.text) { g.out = wear(g, o.text); } }); })
-                        .catch(function () { geminiFail++; });       // those lines go to the model below
+                        .catch(function (e) { geminiFail++; if (!geminiErr) { geminiErr = String(e && e.message || e).slice(0, 200); } });       // those lines go to the model below
                 });
             }).then(function () {
                 var rest = segs.filter(function (g) { return !g.out; });
@@ -601,7 +601,7 @@
             }).then(function () {
                 var n = { S: 0, M: 0, G: 0, "M*": 0 }; segs.forEach(function (g) { n[g.src]++; });
                 var total = segs.length, pc = function (x) { return x + "  (" + (Math.round(x / total * 1000) / 10) + "%)"; };
-                msg.textContent = "Done in " + sec() + ": " + cues.length + " subtitles, " + total + " parts.";
+                msg.textContent = "Done in " + sec() + ": " + cues.length + " subtitles, " + total + " parts." + (geminiErr ? " Gemini said: " + geminiErr : "");
                 var ul = el("ul", "list");
                 [["Saved phrase list (free, no AI)", pc(n.S)], ["Own model", pc(n.M)], ["Gemini", pc(n.G)], ["Own model instead of Gemini (Gemini failed)", pc(n["M*"])]].forEach(function (x) { var li = el("li"); li.appendChild(el("span", "", x[0])); li.appendChild(el("span", "", String(x[1]))); ul.appendChild(li); });
                 out.appendChild(ul);
