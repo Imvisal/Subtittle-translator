@@ -585,9 +585,9 @@
                 var gem = segs.filter(function (g) { return g.src === "G"; });
                 return chain(gem, 30, function (part, s) {
                     msg.textContent = "2/3 Gemini: " + s + " / " + gem.length + " lines (" + sec() + ")";
-                    var send = part.map(function (g, i) { return { index: i, text: g.text }; });
+                    var send = part.map(function (g, i) { return { number: i + 1, timestamp: "00:00:00,000 --> 00:00:01,000", text: g.text }; });
                     return post("/api/translate", { subtitles: send, language: "si", style: "natural", title: fname.replace(/[._]+/g, " ").slice(0, 100), job: "own-model test " + fname.slice(0, 40) })
-                        .then(function (r) { (r.subtitles || []).forEach(function (o) { var g = part[o.index]; if (g && o.text) { g.out = wear(g, o.text); } }); })
+                        .then(function (r) { /* the answer comes back in the same order, without an index */ (r.subtitles || []).forEach(function (o, i) { var g = part[i]; if (g && o && o.text) { g.out = wear(g, o.text); } }); })
                         .catch(function (e) { geminiFail++; if (!geminiErr) { geminiErr = String(e && e.message || e).slice(0, 200); } });       // those lines go to the model below
                 });
             }).then(function () {
