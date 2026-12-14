@@ -60,11 +60,43 @@ async function ownLines(items, ov) {
         if (!j || !Array.isArray(j.out) || j.out.length !== Math.min(60, lines.length - i)) { throw new Error("own model: wrong answer"); }
         out.push(...j.out);
     }
-    // a line that came back empty / without Sinhala letters is not usable: the whole chunk goes to the old fallback instead
-    items.forEach((it, i) => { if (/[A-Za-z]{3}/.test(clean(it.text)) && !/[\u0D80-\u0DFF]/.test(out[i] || "")) { throw new Error("own model: no Sinhala in line " + i); } });
-    // the model leaves out the joiner letter of "ෆ්‍රෙන්ච්" / "ප්‍රදේශය" / "ඩ්‍රයිවර්" and puts a space there instead: one letter with a hal-kanda, space, ර / ය -> joined again
-    const fixJoin = t => String(t || "").replace(/(^|[\s"'(\-])([\u0D9A-\u0DC6]\u0DCA) ([\u0DBB\u0DBA])/g, "$1$2\u200D$3");
-    return items.map((it, i) => ({ index: it.index, text: fixJoin(out[i]) }));
+    // fix what is known to go wrong, then check every line on its own
+    const fixed = items.map((it, i) => fixOwn(clean(it.text), out[i]));
+    const bad = [];
+    items.forEach((it, i) => { const why = badOwn(clean(it.text), fixed[i]); if (why) { bad.push({ i, why }); } });
+    if (!bad.length) { return items.map((it, i) => ({ index: it.index, text: fixed[i] })); }
+    if (ov || (!hasCloudflare() && !hasAzure())) { throw new Error("own model: line " + bad[0].i + " " + bad[0].why); }
+    // only the bad lines go to the old machine translation, the good ones stay
+    const redo = await oldLines(bad.map(b => items[b.i]), "si");
+    const res = items.map((it, i) => ({ index: it.index, text: fixed[i] }));
+    bad.forEach((b, k) => { res[b.i] = { index: items[b.i].index, text: (redo[k] && redo[k].text) || fixed[b.i] }; });
+    return res;
+}
+
+// Known slips of the small model, corrected with the English line next to it (a safety net; retraining with cleaner pairs is the real cure)
+function fixOwn(src, t) {
+    t = String(t || "");
+    // the model leaves out the joiner letter of "ෆ්‍රෙන්ච්" / "ප්‍රදේශය" / "ඩ්‍රයිවර්" and puts a space there instead: one letter with a hal-kan
+    t = t.replace(/(^|[\s"'(\-])([\u0D9A-\u0DC6]\u0DCA) ([\u0DBB\u0DBA])/g, "$1$2\u200D$3");
+    t = t.replace(/සාමාන් ය/g, "සාමාන්\u200Dය");                                  // the same slip in the middle of a word
+    if (/settlement/i.test(src)) { t = t.replace(/ජනාවාස(ය|යක්)/g, (m, e) => "වන්දි" + (e === "ය" ? "ය" : "යක්")).replace(/පදිංචිය/g, "වන්දිය"); }
+    if (/\brapist/i.test(src)) { t = t.replace(/දූෂකයෙක්/g, "දූෂණකාරයෙක්"); }
+    if (/ladybug|ladybird/i.test(src)) { t = t.replace(/මැඩම් පණුවෙක්/g, "ලේඩිබග් කෙනෙක්").replace(/මැඩම් පණුවා/g, "ලේඩිබග්"); }
+    return t;
+}
+
+// Why an answer of the own model cannot be used ("" = fine)
+function badOwn(src, out) {
+    out = String(out || "");
+    const sinOut = /[\u0D80-\u0DFF]/.test(out);
+    if (/[A-Za-z]{3}/.test(src) && !sinOut) { return "has no Sinhala letters"; }
+    if (/(?![A-Za-z\u0D80-\u0DFF])\p{L}/u.test(out)) { return "has letters of another language"; }                  // e.g. a Turkish word
+    const srcWords = new Set((src.toLowerCase().match(/[a-z]{3,}/g) || []));
+    const stray = (out.match(/[A-Za-z]{3,}/g) || []).filter(w => !srcWords.has(w.toLowerCase()));
+    if (stray.length) { return "has an English word that is not in the line"; }
+    if (/(\S{2,})(\s+\1){6,}/.test(out.replace(/[,.!?]/g, ""))) { return "repeats a word"; }                         // the model stuck in a loop
+    if (/[A-Za-z]{3}/.test(src) && (out.match(/[\u0D80-\u0DFFA-Za-z]/g) || []).length < 2) { return "is only marks"; }
+    return "";
 }
 
 // Cloudflare Workers AI: one text per request, so a few run at the same time.
@@ -120,6 +152,11 @@ async function translateLinesRaw(items, language, ov) {
         try { return await ownLines(items, ov); }
         catch (e) { if (ov) { throw e; } if (!hasCloudflare() && !hasAzure()) { throw e; } /* the old fallback answers this chunk */ }
     }
+    return oldLines(items, to);
+}
+
+// the old machine translation (Cloudflare m2m100, else Azure)
+async function oldLines(items, to) {
     if (hasCloudflare()) { return cloudflareLines(items, to); }
     const clean = t => String(t == null ? "" : t).replace(/<[^>]+>/g, "").replace(/\{\\[^}]*\}/g, "");
     const body = items.map(it => ({ Text: clean(it.text) }));
