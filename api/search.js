@@ -239,3 +239,4 @@ module.exports = async function handler(req, res) {
     }
 };
 module.exports.logSearch = logSearch;     // the Cloudflare Worker counts cached searches too (demand signal for the runner)
+module.exports.tmdbSearch = tmdbSearch;     // the Telegram group bot looks titles up with it too

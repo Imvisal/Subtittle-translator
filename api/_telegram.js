@@ -134,6 +134,73 @@ async function tg(method, body) {
     finally { clearTimeout(t); }
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------
+// GROUP SEARCH: a member types a film / series / anime name in the group -> a card with the poster:
+//   - on the Ready list  -> "Download Sinhala subtitle" (the title page)
+//   - not ready yet      -> "Get Sinhala sub" (opens the SinSubz translator on that title)
+// Commands always answer (/sub <name>, /search <name>, /find <name>). A plain short message answers only when it IS a Ready title
+// (so ordinary chat gets no reply). One answer per person every 8 seconds.
+// ---------------------------------------------------------------------------------------------------------------
+const normT = t => String(t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+async function findTitle(q) {
+    const out = [];
+    const key = process.env.OMDB_API_KEY;
+    if (key) {
+        try {
+            const r = await fetch("https://www.omdbapi.com/?apikey=" + encodeURIComponent(key) + "&s=" + encodeURIComponent(q) + "&page=1", { signal: AbortSignal.timeout(5000) });
+            const j = await r.json();
+            if (j && j.Response === "True") { (j.Search || []).filter(x => x.Type === "movie" || x.Type === "series").forEach(x => out.push({ id: x.imdbID, t: x.Title, y: String(x.Year || "").slice(0, 4), type: x.Type === "series" ? "tv" : "movie", p: x.Poster && x.Poster !== "N/A" ? x.Poster : "" })); }
+        } catch (e) { /* TMDB below */ }
+    }
+    if (!out.length) {
+        try {
+            const alt = await require("./search.js").tmdbSearch(q);
+            (alt || []).forEach(x => out.push({ id: x.imdbID, t: x.title, y: String(x.year || "").slice(0, 4), type: x.type === "series" ? "tv" : "movie", p: x.poster || "" }));
+        } catch (e) { /* nothing */ }
+    }
+    const nq = normT(q);
+    out.sort((a, b) => (normT(b.t) === nq) - (normT(a.t) === nq));       // an exact title first
+    return out;
+}
+async function groupSearch(m) {
+    try {
+        let text = String(m.text || m.caption || "").replace(/\s+/g, " ").trim();
+        if (!text || text.length > 80 || /https?:|www\.|t\.me\//i.test(text)) { return; }
+        const cmd = text.match(/^\/(?:sub|search|find|s)(?:@\w+)?(?:\s+(.+))?$/i);
+        let q = text, forced = false;
+        if (cmd) { forced = true; q = (cmd[1] || "").trim(); if (!q) { await tg("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "🔎 Film / TV series / anime නමක් එක්ක: /sub Inception" }); return; } }
+        else if (text.charAt(0) === "/" || text.length < 3 || text.split(" ").length > 6 || !/[A-Za-z]{3}/.test(text)) { return; }
+        if (hasRedis()) { const [ok] = await redis([["SET", "tg:gs:" + m.from.id, "1", "EX", "8", "NX"]]); if (ok !== "OK") { return; } }
+        const hits = await findTitle(q);
+        if (!hits.length) { if (forced) { await tg("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "😕 \"" + q + "\" හොයාගන්න බැරි වුණා. නම හරියට ඉංග්‍රීසියෙන් ලියන්න.\n" + SITE }); } return; }
+        const hit = hits[0];
+        if (!forced && normT(hit.t) !== normT(q) && !(normT(q).length >= 5 && normT(hit.t).indexOf(normT(q)) === 0)) { return; }       // plain chat: only a clear title match
+        const [raw] = hasRedis() ? await redis([["HGET", "rdy:idx", hit.id]]) : [null];
+        let rm = null; try { rm = raw ? JSON.parse(raw) : null; } catch (e) { rm = null; }
+        const poster = (rm && rm.p) || hit.p;
+        const tv = (rm ? rm.type : hit.type) === "tv";
+        let caption, markup;
+        if (rm) {
+            const slug = rm.slug || String(rm.t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
+            const url = SITE + (tv ? "/tv/" : "/film/") + slug + "-sinhala-subtitles";
+            const eps = Object.keys(rm.eps || {}).length;
+            caption = "🎬 <b>" + esc(rm.t) + (rm.y ? " (" + esc(rm.y) + ")" : "") + "</b>\n" + (tv ? "📺 TV series" + (eps ? " · " + eps + " episodes ready" : "") : "🎥 Movie") + "\n\n✅ Sinhala subtitle ready\n\n⬇️ " + url;
+            markup = { inline_keyboard: [[{ text: "Download Sinhala subtitle", url }], [{ text: "IMDb", url: "https://www.imdb.com/title/" + hit.id + "/" }]] };
+        } else {
+            const url = SITE + "/?pick=" + hit.id + "&t=" + encodeURIComponent(hit.t) + "&y=" + encodeURIComponent(hit.y) + "&ty=" + (tv ? "series" : "movie") + (/^https:\/\//.test(hit.p) ? "&p=" + encodeURIComponent(hit.p) : "");
+            caption = "🎬 <b>" + esc(hit.t) + (hit.y ? " (" + esc(hit.y) + ")" : "") + "</b>\n" + (tv ? "📺 TV series" : "🎥 Movie") + "\n\n⏳ තාම Ready list එකේ නෑ.\nSinSubz එකෙන් සිංහලට පරිවර්තනය කරගන්න පුළුවන් (විනාඩි කීපයක් යනවා):\n\n⬇️ " + url;
+            markup = { inline_keyboard: [[{ text: "Get Sinhala sub", url }], [{ text: "IMDb", url: "https://www.imdb.com/title/" + hit.id + "/" }]] };
+        }
+        const base = { chat_id: m.chat.id, parse_mode: "HTML", reply_to_message_id: m.message_id, reply_markup: markup };
+        if (/^https:\/\//.test(poster || "")) {
+            const r = await tg("sendPhoto", Object.assign({}, base, { photo: poster, caption }));
+            if (r.ok) { return; }
+        }
+        await tg("sendMessage", Object.assign({}, base, { text: caption, disable_web_page_preview: false }));
+    } catch (e) { /* the group search must never break the bot */ }
+}
+
 let groupNumericId = null;
 async function hook(req, res) {
     try {
@@ -195,14 +262,15 @@ async function hook(req, res) {
         if (!groupNumericId || String(m.chat.id) !== groupNumericId) { return res.status(200).json({ ok: true }); }       // another chat: leave alone
 
         const uid = m.from.id;
-        if (hasRedis()) { const [seen] = await redis([["GET", "tg:in:" + uid]]); if (seen) { return res.status(200).json({ ok: true }); } }
+        if (hasRedis()) { const [seen] = await redis([["GET", "tg:in:" + uid]]); if (seen) { if (body.message) { await groupSearch(m); } return res.status(200).json({ ok: true }); } }
         const gm = await tg("getChatMember", { chat_id: group, user_id: uid });
-        if (gm.ok && /^(creator|administrator)$/.test(gm.result.status)) { return res.status(200).json({ ok: true }); }
+        if (gm.ok && /^(creator|administrator)$/.test(gm.result.status)) { if (body.message) { await groupSearch(m); } return res.status(200).json({ ok: true }); }
         const cm = await tg("getChatMember", { chat_id: channel, user_id: uid });
         if (!cm.ok) { return res.status(200).json({ ok: true }); }                   // cannot tell (bot not admin in the channel?): never punish
         const st = cm.result.status;
         if (/^(creator|administrator|member)$/.test(st) || (st === "restricted" && cm.result.is_member)) {
             if (hasRedis()) { await redis([["SET", "tg:in:" + uid, "1", "EX", "600"]]); }
+            if (body.message) { await groupSearch(m); }
             return res.status(200).json({ ok: true });
         }
         await tg("deleteMessage", { chat_id: m.chat.id, message_id: m.message_id });
