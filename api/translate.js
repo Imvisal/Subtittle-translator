@@ -1083,6 +1083,8 @@ ${JSON.stringify(inputItems)}
         let usedKey = 0, usedModel = "", usedTries = 0, usedMt = false;
         // admin only (the "Test backup translator" button): skip Gemini and use the backup translator right away
         const forceMt = isRunner && String(req.headers["x-force-mt"] || "") === "1";
+        // the runner can bring its own model for one run (it starts it on the GitHub machine and opens a tunnel): url + key come in headers, admin key only
+        const ownOv = isRunner && /^https:\/\/[a-z0-9.-]+$/i.test(String(req.headers["x-own-mt-url"] || "")) && req.headers["x-own-mt-key"] ? { url: String(req.headers["x-own-mt-url"]), key: String(req.headers["x-own-mt-key"]) } : null;
 
         for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
 
@@ -1107,17 +1109,17 @@ ${JSON.stringify(inputItems)}
 
             // every Gemini key is out of its DAILY quota (or the owner forces the fallback to test it): use the backup
             // translator instead of telling the person "limit reached". It is dressed up as a Gemini reply so the checks below still run.
-            if (attempt === 1 && mt.enabled() && ((generated.error && !isRunner && (generated.code === "QUOTA_EXHAUSTED" || generated.status === 503 || Number(generated.status) >= 500)) || forceMt)) {   // daily quota gone, or Gemini is down / overloaded (5xx)
+            if (attempt === 1 && mt.enabled(ownOv) && ((generated.error && !isRunner && (generated.code === "QUOTA_EXHAUSTED" || generated.status === 503 || Number(generated.status) >= 500)) || forceMt)) {   // daily quota gone, or Gemini is down / overloaded (5xx)
                 try {
                     let text = "", via = "";
-                    if (mt.llmEnabled()) {
+                    if (!ownOv && mt.llmEnabled()) {
                         try { text = await mt.llmText(buildPrompt(pending)); via = "cloudflare-llm"; }
                         catch (e) {
                             await require("./_admin.js").logEvent({ type: "gemini", lvl: "warn", u: logCtx.u, job: logCtx.job, msg: "Backup AI failed (" + String(e && e.message || e).slice(0, 100) + "), trying plain machine translation" });
                         }
                     }
                     if (!text) {
-                        text = JSON.stringify({ translations: await mt.translateLines(pending, language) });
+                        text = JSON.stringify({ translations: await mt.translateLines(pending, language, ownOv) });
                         via = "machine-translation";
                     }
                     generated = { data: { candidates: [{ content: { parts: [{ text }] } }] }, key: 0, model: via };

@@ -39,20 +39,21 @@ function spokenSinhala(text) {
 const hasCloudflare = () => !!(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN);
 const hasAzure = () => !!process.env.AZURE_TRANSLATOR_KEY;
 // our own fine-tuned model (hf-space/): OWN_MT_URL = https://<name>.hf.space   OWN_MT_KEY = the Space's API_KEY. Tried first for Sinhala; any trouble -> the old fallback below.
-const hasOwn = () => !!(process.env.OWN_MT_URL && process.env.OWN_MT_KEY) && String(process.env.OWN_MT || "").toLowerCase() !== "off";
+const hasOwn = (ov) => (!!(ov && ov.url && ov.key)) || (!!(process.env.OWN_MT_URL && process.env.OWN_MT_KEY) && String(process.env.OWN_MT || "").toLowerCase() !== "off");   // ov: {url,key} given by the runner for one request (its own model behind a tunnel)
 
-function enabled() {
-    return (hasOwn() || hasCloudflare() || hasAzure()) && String(process.env.MT_FALLBACK || "").toLowerCase() !== "off";
+function enabled(ov) {
+    return (hasOwn(ov) || hasCloudflare() || hasAzure()) && String(process.env.MT_FALLBACK || "").toLowerCase() !== "off";
 }
 
-async function ownLines(items) {
+async function ownLines(items, ov) {
+    const base = String((ov && ov.url) || process.env.OWN_MT_URL).replace(/\/+$/, ""), key = (ov && ov.key) || process.env.OWN_MT_KEY;
     const clean = t => String(t == null ? "" : t).replace(/<[^>]+>/g, "").replace(/\{\\[^}]*\}/g, "").replace(/\s+/g, " ").trim();
     const lines = items.map((it, i) => ({ prev: i > 0 && items[i - 1].index === it.index - 1 ? clean(items[i - 1].text) : "", text: clean(it.text) }));
     const out = [];
     for (let i = 0; i < lines.length; i += 60) {                   // the Space takes at most 60 lines at once
-        const r = await fetch(String(process.env.OWN_MT_URL).replace(/\/+$/, "") + "/translate", {
-            method: "POST", headers: { "Content-Type": "application/json", "x-api-key": process.env.OWN_MT_KEY },
-            body: JSON.stringify({ lines: lines.slice(i, i + 60) }), signal: AbortSignal.timeout(40000)
+        const r = await fetch(base + "/translate", {
+            method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key },
+            body: JSON.stringify({ lines: lines.slice(i, i + 60) }), signal: AbortSignal.timeout(ov ? 120000 : 40000)
         });
         if (!r.ok) { throw new Error("own model " + r.status); }
         const j = await r.json();
@@ -106,16 +107,16 @@ async function cloudflareLines(items, to) {
 }
 
 // items: [{ index, text }]  ->  [{ index, text }]   (same indexes, same order). Throws on failure.
-async function translateLines(items, language) {
-    const out = await translateLinesRaw(items, language);
+async function translateLines(items, language, ov) {
+    const out = await translateLinesRaw(items, language, ov);
     return language === "ta" ? out : out.map(o => ({ index: o.index, text: spokenSinhala(o.text) }));
 }
 
-async function translateLinesRaw(items, language) {
+async function translateLinesRaw(items, language, ov) {
     const to = language === "ta" ? "ta" : "si";
-    if (to === "si" && hasOwn()) {
-        try { return await ownLines(items); }
-        catch (e) { if (!hasCloudflare() && !hasAzure()) { throw e; } /* the old fallback answers this chunk */ }
+    if (to === "si" && hasOwn(ov)) {
+        try { return await ownLines(items, ov); }
+        catch (e) { if (ov) { throw e; } if (!hasCloudflare() && !hasAzure()) { throw e; } /* the old fallback answers this chunk */ }
     }
     if (hasCloudflare()) { return cloudflareLines(items, to); }
     const clean = t => String(t == null ? "" : t).replace(/<[^>]+>/g, "").replace(/\{\\[^}]*\}/g, "");
