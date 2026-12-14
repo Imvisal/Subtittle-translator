@@ -1324,8 +1324,9 @@ ${JSON.stringify(inputItems)}
             );
 
 
+        // Collecting training pairs for our own translator is OFF (decided 2026-12). To switch it on again: Cloudflare variable COLLECT_PAIRS = 1.
         // training data for our own translator: every good English -> Sinhala pair the AI made (natural style only), kept once per English line
-        if (!usedMt && language === "si" && style === "natural") {
+        if (process.env.COLLECT_PAIRS === "1" && !usedMt && language === "si" && style === "natural") {
             try {
                 const gT = require("./_google");
                 if (gT.hasRedis()) {
@@ -1351,7 +1352,7 @@ ${JSON.stringify(inputItems)}
             } catch (e) { /* ignore */ }
         }
         // training data WITH context: the same kind of pair, plus the lines just before and after it (how subtitles really read)
-        if (!usedMt && language === "si" && style === "natural") {
+        if (process.env.COLLECT_PAIRS === "1" && !usedMt && language === "si" && style === "natural") {
             try {
                 const gX = require("./_google");
                 if (gX.hasRedis()) {
