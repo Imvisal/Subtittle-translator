@@ -185,11 +185,11 @@ async function groupSearch(m) {
             const slug = rm.slug || String(rm.t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
             const url = SITE + (tv ? "/tv/" : "/film/") + slug + "-sinhala-subtitles";
             const eps = Object.keys(rm.eps || {}).length;
-            caption = "🎬 <b>" + esc(rm.t) + (rm.y ? " (" + esc(rm.y) + ")" : "") + "</b>\n" + (tv ? "📺 TV series" + (eps ? " · " + eps + " episodes ready" : "") : "🎥 Movie") + "\n\n✅ Sinhala subtitle ready\n\n⬇️ " + url;
+            caption = "🎬 <b>" + esc(rm.t) + (rm.y ? " (" + esc(rm.y) + ")" : "") + "</b>\n" + (tv ? "📺 TV series" + (eps ? " · " + eps + " episodes ready" : "") : "🎥 Movie") + "\n\n✅ Sinhala subtitle ready";
             markup = { inline_keyboard: [[{ text: "Download Sinhala subtitle", url }], [{ text: "IMDb", url: "https://www.imdb.com/title/" + hit.id + "/" }]] };
         } else {
             const url = SITE + "/?pick=" + hit.id + "&t=" + encodeURIComponent(hit.t) + "&y=" + encodeURIComponent(hit.y) + "&ty=" + (tv ? "series" : "movie") + (/^https:\/\//.test(hit.p) ? "&p=" + encodeURIComponent(hit.p) : "");
-            caption = "🎬 <b>" + esc(hit.t) + (hit.y ? " (" + esc(hit.y) + ")" : "") + "</b>\n" + (tv ? "📺 TV series" : "🎥 Movie") + "\n\n⏳ තාම Ready list එකේ නෑ.\nSinSubz එකෙන් සිංහලට පරිවර්තනය කරගන්න පුළුවන් (විනාඩි කීපයක් යනවා):\n\n⬇️ " + url;
+            caption = "🎬 <b>" + esc(hit.t) + (hit.y ? " (" + esc(hit.y) + ")" : "") + "</b>\n" + (tv ? "📺 TV series" : "🎥 Movie") + "\n\n⏳ තාම Ready list එකේ නෑ.\nSinSubz එකෙන් සිංහලට පරිවර්තනය කරගන්න පුළුවන් (විනාඩි කීපයක් යනවා).";
             markup = { inline_keyboard: [[{ text: "Get Sinhala sub", url }], [{ text: "IMDb", url: "https://www.imdb.com/title/" + hit.id + "/" }]] };
         }
         const base = { chat_id: m.chat.id, parse_mode: "HTML", reply_to_message_id: m.message_id, reply_markup: markup };
