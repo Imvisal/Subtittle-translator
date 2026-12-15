@@ -452,7 +452,7 @@
         var en = String(k || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim(), si = String(v || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim(), r = [];
         if (!en || !si) { return ""; }
         var ratio = si.length / en.length, ew = en.split(" ").length, sw = si.split(" ").length;
-        if (ratio > 2.4 && si.length > 14) { r.push("Sinhala much longer than the English"); }
+        if ((ratio > 2.4 && en.length >= 14 && si.length > 14) || ratio > 4) { r.push("Sinhala much longer than the English"); }
         if (ratio < 0.4 && en.length > 8) { r.push("Sinhala much shorter"); }
         if (sw > ew * 3 + 3) { r.push("too many words"); }
         if (/\?\s*$/.test(en) && !/\?\s*$/.test(si)) { r.push("question mark missing"); }
@@ -489,8 +489,19 @@
         function f(a) { return q ? a.filter(function (x) { return x.toLowerCase().indexOf(q) !== -1; }) : a; }
         if (lcBadOnly) {
             var bad = [];
-            lcData.learned.forEach(function (x) { var why = suspect(x.k, x.v); if (why && (!q || (x.k + " " + x.v).toLowerCase().indexOf(q) !== -1)) { bad.push({ text: x.k + "  \u2192  " + x.v + "   [" + why + "]", k: x.k, st: x.st, n: why.split(";").length }); } });
+            lcData.learned.forEach(function (x) { var why = suspect(x.k, x.v); if (why && (!q || (x.k + " " + x.v + " " + why).toLowerCase().indexOf(q) !== -1)) { bad.push({ text: x.k + "  \u2192  " + x.v + "   [" + why + "]", k: x.k, st: x.st, n: why.split(";").length }); } });
             bad.sort(function (a, b) { return b.n - a.n; });
+            var hb = el("div", "muted", "Tip: type part of a reason in the search box (for example: question mark) to list only those, then use the button below to remove every one that is listed."); hb.style.margin = "8px 0"; out.appendChild(hb);
+            var all = el("button", "ghost mini danger", "Remove all " + bad.length + " listed"); all.type = "button"; all.style.marginBottom = "6px"; out.appendChild(all);
+            all.addEventListener("click", function () {
+                if (!bad.length || !window.confirm("Remove all " + bad.length + " entries that are listed here? They will be translated fresh the next time.")) { return; }
+                all.disabled = true; var i = 0, done = 0;
+                (function nxt() {
+                    if (i >= bad.length) { lcData.learned = lcData.learned.filter(function (y) { return !bad.some(function (b) { return b.k === y.k && b.st === y.st; }); }); renderLc(); window.alert(done + " removed."); return; }
+                    var r = bad[i++]; all.textContent = "Removing " + i + " / " + bad.length;
+                    fetch("/api/stats?ready=lcdel&st=" + encodeURIComponent(r.st) + "&k=" + encodeURIComponent(r.k), { headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (x) { if (x.ok) { done++; } }).catch(function () { /* skip it */ }).then(nxt);
+                })();
+            });
             sec("Suspicious entries (check them, press Remove on the wrong ones)", bad);
             return;
         }
