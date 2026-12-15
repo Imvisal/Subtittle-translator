@@ -708,6 +708,22 @@
             lcData = d; if (m) { m.textContent = ""; } renderLc();
         }).catch(function () { if (m) { m.textContent = "Could not load the list."; } });
     }
+    (function () {
+        var z = $("lcWipe"); if (!z) { return; }
+        z.addEventListener("click", function () {
+            if (!window.confirm("Remove EVERY learned line from the saved phrase list? They will be learned again, slowly, as films are translated. The built-in fixed list stays.")) { return; }
+            if (String(window.prompt("Type DELETE to confirm.") || "").trim() !== "DELETE") { return; }
+            z.disabled = true; var total = 0;
+            (function go() {
+                fetch("/api/stats?ready=lcwipe", { method: "POST", headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+                    if (!d || !d.ok) { throw new Error("x"); }
+                    total += d.removed || 0; z.textContent = "Removing... " + total.toLocaleString();
+                    if (!d.done) { return go(); }
+                    z.disabled = false; z.textContent = "Remove ALL learned lines"; lcData = null; var o = $("lcOut"); if (o) { o.textContent = ""; } window.alert(total.toLocaleString() + " lines removed.");
+                }).catch(function () { z.disabled = false; z.textContent = "Remove ALL learned lines"; window.alert("Stopped after " + total.toLocaleString() + " lines. Press the button again to continue."); });
+            })();
+        });
+    })();
     (function () { var b = $("lcGo"), i = $("lcFind"), w = $("lcBad"); if (b) { b.addEventListener("click", function () { lcBadOnly = false; loadLc(); }); } if (w) { w.addEventListener("click", function () { lcBadOnly = true; if (lcData) { renderLc(); } else { loadLc(); } }); } if (i) { i.addEventListener("input", renderLc); } })();
 
     function loadSubDl() {

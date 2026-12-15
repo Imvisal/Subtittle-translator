@@ -925,6 +925,20 @@ module.exports = async function ready(req, res) {
             return res.status(200).json({ total: lines.length, cached, stockNew, learnable, ai: lines.length - cached, examples: ex });
         }
 
+        if (act === "lcwipe" && req.method === "POST") {
+            // "Remove EVERY learned line" (admin button, asked twice): deletes the learned keys lc:si:* in batches; call again while done is false
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const t0 = Date.now(); let cur = "0", removed = 0;
+            while (Date.now() - t0 < 15000) {
+                const r = (await redis([["SCAN", cur, "MATCH", "lc:si:*", "COUNT", 1000]]))[0] || ["0", []];
+                cur = String(r[0]); const ks = r[1] || [];
+                if (ks.length) { await redis([["DEL"].concat(ks)]); removed += ks.length; }
+                if (cur === "0") { return res.status(200).json({ ok: true, removed, done: true }); }
+            }
+            return res.status(200).json({ ok: true, removed, done: false });
+        }
+
         if (act === "lcdel" && req.method === "GET") {
             res.setHeader("Cache-Control", "no-store");
             if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }

@@ -385,6 +385,17 @@ function lineShape(t) {
 }
 function stockKey(lang, style, t) { const sh = lineShape(t); return "lc:" + lang + ":" + (style || "natural") + ":" + (sh ? sh.plain : String(t || "").replace(/\s+/g, " ").trim()).toLowerCase(); }
 function cleanSaved(v) { return String(v || "").replace(/<[^>]*>/g, "").replace(/^[\s\-\u2013\u2014]+/, "").replace(/\s+/g, " ").trim(); }
+// a stored English -> Sinhala pair that looks shifted/wrong (different question mark, added quotes, odd length, other numbers) is not reused
+function pairLooksRight(en, si) {
+    const e = String(en || "").trim(), v = String(si || "").trim();
+    if (!e || !v) { return false; }
+    const ratio = v.length / e.length;
+    if (ratio > 3 || ratio < 0.4) { return false; }
+    if (/\?\s*$/.test(e) !== /\?\s*$/.test(v)) { return false; }
+    if (/["\u201c\u201d]/.test(v) && !/["\u201c\u201d]/.test(e)) { return false; }
+    if ((e.match(/\d+/g) || []).join(",") !== (v.match(/\d+/g) || []).join(",")) { return false; }
+    return true;
+}
 function wearLike(src, saved) { const sh = lineShape(src); if (!sh) { return saved; } let v = saved; if (sh.dash) { v = "- " + v; } if (sh.italic) { v = "<i>" + v + "</i>"; } return v; }
 // Short everyday lines (2 to 8 words, no capital letters inside, no digits) that keep coming back in many films are learned too:
 // after they were seen LEARN_AFTER times they are cached like the stock phrases. One-word lines are never learned (they may be names).
@@ -1101,7 +1112,7 @@ ${JSON.stringify(inputItems)}
                         let v = vals[n]; if (!v) { return; }
                         if (String(v).charAt(0) === "{") { try { v = JSON.parse(v).s; } catch (e) { return; } }
                         v = cleanSaved(String(v));
-                        if (v && v.length <= 200 && /[\u0D80-\u0DFF]/.test(v) && !/[A-Za-z]{4,}/.test(v)) { translationMap.set(x[0].index, wearLike(x[0].text, v)); got++; }
+                        if (v && v.length <= 200 && /[\u0D80-\u0DFF]/.test(v) && !/[A-Za-z]{4,}/.test(v) && pairLooksRight(x[1], v)) { translationMap.set(x[0].index, wearLike(x[0].text, v)); got++; }
                     });
                 }
                 if (got) {
