@@ -852,7 +852,7 @@ module.exports = async function ready(req, res) {
             try {
                 const t0 = Date.now();
                 const out = await mt.translateLines(lines.map((t, i) => ({ index: i, text: t })), "si", { url: live.url, key: live.key });
-                return res.status(200).json({ ok: true, ms: Date.now() - t0, out: out.map(o => o.text) });
+                return res.status(200).json({ ok: true, ms: Date.now() - t0, out: out.map(o => o.text), scores: out.map(o => o.score == null ? null : o.score), ratios: out.map(o => o.ratio == null ? null : o.ratio), bad: out.map(o => o.bad || "") });
             } catch (e) { return res.status(502).json({ error: "Model error: " + String(e && e.message || e).slice(0, 160) }); }
         }
 
@@ -869,7 +869,23 @@ module.exports = async function ready(req, res) {
                 const part = cand.slice(i, i + 500), got = (await redis([["MGET"].concat(part.map(j => keyOf[j]))]))[0] || [];
                 part.forEach((j, n) => { if (got[n]) { saved[j] = T.wearLike(lines[j], String(got[n])); } });
             }
-            return res.status(200).json({ saved });
+            // translation memory: lines the AI translated before (training pairs, one per English line, key = lower case line)
+            const mem = lines.map(() => null), mk = [];
+            lines.forEach((t, i) => {
+                if (saved[i]) { return; }
+                const plain = String(t).replace(/<[^>]+>/g, "").replace(/^[-\u2013\u2014]\s*/, "").replace(/\s+/g, " ").trim().toLowerCase();
+                if (plain.length >= 6 && plain.length <= 220) { mk.push([i, plain]); }
+            });
+            for (let i = 0; i < mk.length; i += 300) {
+                const part = mk.slice(i, i + 300), vals = (await redis([["HMGET", "tm:p"].concat(part.map(x => x[1]))]))[0] || [];
+                part.forEach((x, n) => {
+                    let v = vals[n]; if (!v) { return; }
+                    if (String(v).charAt(0) === "{") { try { v = JSON.parse(v).s; } catch (e) { return; } }
+                    v = T.cleanSaved(v);
+                    if (v && v.length <= 200 && !/[A-Za-z]{4,}/.test(v)) { mem[x[0]] = v; }
+                });
+            }
+            return res.status(200).json({ saved, mem });
         }
 
         if (act === "lccheck" && req.method === "POST") {

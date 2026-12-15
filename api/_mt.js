@@ -49,7 +49,7 @@ async function ownLines(items, ov) {
     const base = String((ov && ov.url) || process.env.OWN_MT_URL).replace(/\/+$/, ""), key = (ov && ov.key) || process.env.OWN_MT_KEY;
     const clean = t => String(t == null ? "" : t).replace(/<[^>]+>/g, "").replace(/\{\\[^}]*\}/g, "").replace(/\s+/g, " ").trim();
     const lines = items.map((it, i) => ({ prev: i > 0 && items[i - 1].index === it.index - 1 ? clean(items[i - 1].text) : "", text: clean(it.text) }));
-    const out = [];
+    const out = [], scores = [], ratios = [];
     for (let i = 0; i < lines.length; i += 60) {                   // the Space takes at most 60 lines at once
         const r = await fetch(base + "/translate", {
             method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key },
@@ -59,13 +59,17 @@ async function ownLines(items, ov) {
         const j = await r.json();
         if (!j || !Array.isArray(j.out) || j.out.length !== Math.min(60, lines.length - i)) { throw new Error("own model: wrong answer"); }
         out.push(...j.out);
+        for (let q = 0; q < j.out.length; q++) { scores.push(Array.isArray(j.scores) && typeof j.scores[q] === "number" ? j.scores[q] : null); ratios.push(Array.isArray(j.ratios) && typeof j.ratios[q] === "number" ? j.ratios[q] : null); }
     }
     // fix what is known to go wrong, then check every line on its own
     const fixed = items.map((it, i) => fixOwn(clean(it.text), out[i]));
     const bad = [];
     items.forEach((it, i) => { const why = badOwn(clean(it.text), fixed[i]); if (why) { bad.push({ i, why }); } });
+    const withInfo = (it, i) => ({ index: it.index, text: fixed[i], score: scores[i], ratio: ratios[i], bad: (bad.find(b => b.i === i) || {}).why || "" });
+    // a runner / admin test (ov) gets every line back with its score and a "bad" flag, and decides itself what to do with the weak ones
+    if (ov) { return items.map(withInfo); }
     if (!bad.length) { return items.map((it, i) => ({ index: it.index, text: fixed[i] })); }
-    if (ov || (!hasCloudflare() && !hasAzure())) { throw new Error("own model: line " + bad[0].i + " " + bad[0].why); }
+    if (!hasCloudflare() && !hasAzure()) { throw new Error("own model: line " + bad[0].i + " " + bad[0].why); }
     // only the bad lines go to the old machine translation, the good ones stay
     const redo = await oldLines(bad.map(b => items[b.i]), "si");
     const res = items.map((it, i) => ({ index: it.index, text: fixed[i] }));
@@ -73,11 +77,27 @@ async function ownLines(items, ov) {
     return res;
 }
 
+
+// the model leaves out the joiner letter of "ෆ්‍රෙන්ච්" / "ප්‍රදේශය" / "ශිෂ්‍ය" and puts a space there instead: join them again
+function fixSinhalaJoin(t) {
+    let x = String(t || "");
+    // known words first (broken -> right)
+    const words = [["සෞඛ් ය", "සෞඛ්‍ය"], ["ශිෂ් ය", "ශිෂ්‍ය"], ["විද් ය", "විද්‍ය"], ["රාත් රි", "රාත්‍රි"], ["චිත් රප", "චිත්‍රප"], ["ක්ෂේත් ර", "ක්ෂේත්‍ර"], ["වෘත්තී ය", "වෘත්තීය"], ["සාමාන් ය", "සාමාන්‍ය"]];
+    words.forEach(w => { x = x.split(w[0]).join(w[1]); });
+    // one letter + hal-kanda, space, ර / ය  (ෆ් රයිස් -> ෆ්‍රයිස්)
+    x = x.replace(/(^|[\s"'(\-])([ක-ෆ]්) ([රය])/g, "$1$2‍$3");
+    // a word ending in hal-kanda + a word that starts like a broken ර cluster (රා රි රෝ රය රප රද රෙ) -> joined (but not ordinary words: රෑ රට රස් රැ රහ රෝහ රූ රු)
+    x = x.replace(/([ක-ෆ]්) (ර(?:[ාිීෙ-ෝ]|[යපද])\S*)/g, (m, a, w) => (/^රෑ|^රට|^රස්|^රැ|^රහ|^රෝහ|^රූ|^රු/.test(w) ? m : a + "‍" + w));
+    // ... and ය (alone, or ය + vowel sign), but not ordinary words: යන්න යයි යමු යාලු යාම
+    x = x.replace(/([ක-ෆ]්) (ය(?:$|[\s.,!?"'ා-ෟ]|ත්ව)\S*)/g, (m, a, w) => (/^යන්න|^යයි|^යමු|^යාලු|^යාම/.test(w) ? m : a + "‍" + w));
+    return x;
+}
+
 // Known slips of the small model, corrected with the English line next to it (a safety net; retraining with cleaner pairs is the real cure)
 function fixOwn(src, t) {
     t = String(t || "");
     // the model leaves out the joiner letter of "ෆ්‍රෙන්ච්" / "ප්‍රදේශය" / "ඩ්‍රයිවර්" and puts a space there instead: one letter with a hal-kan
-    t = t.replace(/(^|[\s"'(\-])([\u0D9A-\u0DC6]\u0DCA) ([\u0DBB\u0DBA])/g, "$1$2\u200D$3");
+    t = fixSinhalaJoin(t);
     t = t.replace(/සාමාන් ය/g, "සාමාන්\u200Dය");                                  // the same slip in the middle of a word
     if (/settlement/i.test(src)) { t = t.replace(/ජනාවාස(ය|යක්)/g, (m, e) => "වන්දි" + (e === "ය" ? "ය" : "යක්")).replace(/පදිංචිය/g, "වන්දිය"); }
     if (/\brapist/i.test(src)) { t = t.replace(/දූෂකයෙක්/g, "දූෂණකාරයෙක්"); }
