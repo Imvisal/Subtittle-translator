@@ -76,11 +76,21 @@ jobs:
         run: |
           curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
           chmod +x cloudflared
-          nohup ./cloudflared tunnel --no-autoupdate --url http://127.0.0.1:7860 > tunnel.log 2>&1 &
-          for i in $(seq 1 30); do
-            URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunnel.log | head -1)
+          # Cloudflare's free quick tunnel sometimes answers 429 (too many requests) and cloudflared then quits: wait and start it again
+          URL=""
+          for try in 1 2 3 4 5 6 7 8; do
+            nohup ./cloudflared tunnel --no-autoupdate --url http://127.0.0.1:7860 > tunnel.log 2>&1 &
+            CF=$!
+            for i in $(seq 1 20); do
+              URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunnel.log | head -1)
+              [ -n "$URL" ] && break
+              kill -0 $CF 2>/dev/null || break
+              sleep 2
+            done
             [ -n "$URL" ] && break
-            sleep 2
+            echo "tunnel attempt $try failed: $(tail -2 tunnel.log | tr '\n' ' ')"
+            kill $CF 2>/dev/null || true
+            sleep $((try * 20))
           done
           [ -n "$URL" ] || { cat tunnel.log; exit 1; }
           echo "RUN_OWN_URL=$URL" >> "$GITHUB_ENV"
