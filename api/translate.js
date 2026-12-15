@@ -1441,7 +1441,7 @@ ${JSON.stringify(inputItems)}
                 if (cmds.length) { await Promise.race([gW.redis(cmds), new Promise(r => setTimeout(r, 1200))]); }
             } catch (e) { /* ignore */ }
         }
-        await track(today(), { ok: 1 }, null, true);
+        await track(today(), isRunner ? { ok: 1, runner: 1 } : { ok: 1 }, null, true);      // "runner" = chunks asked by the auto runner (admin key)
         if (limitDone) { await limitDone(); }     // this chunk is translated: counts toward the film / episode
         await require("./_admin.js").logEvent({ type: "ok", lvl: "info", u: logCtx.u, job: logCtx.job, msg: "Translated " + subtitles.length + " lines | key #" + (usedKey || "?") + " " + String(usedModel || "").replace(/^gemini-/, "") + (usedTries > 1 ? " (try " + usedTries + ")" : "") });
 

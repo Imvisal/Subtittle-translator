@@ -340,6 +340,7 @@
         var hd = d.health.daily, ht = hd[hd.length - 1];
         var hg = $("healthToday"); hg.textContent = "";
         hg.appendChild(stat("Chunks translated OK today", ht.ok, true));
+        hg.appendChild(stat("...of them by the auto runner", ht.runner || 0));
         hg.appendChild(stat("Broken JSON from Gemini today", ht.json));
         hg.appendChild(stat("Fixed by salvage today", ht.salvaged, true));
         hg.appendChild(stat("Quota ran out today", ht.quota));

@@ -224,7 +224,7 @@ async function overview(req, res) {
         // errors + API key health (counters written by api/translate.js)
         const healthDaily = days.map((d, i) => {
             const h = pairs(r[X + 12 + i]);
-            return { day: d, ok: Number(h.ok) || 0, json: Number(h.json) || 0, quota: Number(h.quota) || 0, busy: Number(h.busy) || 0, other: Number(h.other) || 0, salvaged: Number(h.salvaged) || 0 };
+            return { day: d, ok: Number(h.ok) || 0, json: Number(h.json) || 0, quota: Number(h.quota) || 0, busy: Number(h.busy) || 0, other: Number(h.other) || 0, salvaged: Number(h.salvaged) || 0, runner: Number(h.runner) || 0 };
         }).reverse();
         const keyMap = {};
         for (let i = 0; i < 7; i++) {
