@@ -386,17 +386,17 @@ function lineShape(t) {
 function stockKey(lang, style, t) { const sh = lineShape(t); return "lc:" + lang + ":" + (style || "natural") + ":" + (sh ? sh.plain : String(t || "").replace(/\s+/g, " ").trim()).toLowerCase(); }
 function cleanSaved(v) { return String(v || "").replace(/<[^>]*>/g, "").replace(/^[\s\-\u2013\u2014]+/, "").replace(/\s+/g, " ").trim(); }
 function wearLike(src, saved) { const sh = lineShape(src); if (!sh) { return saved; } let v = saved; if (sh.dash) { v = "- " + v; } if (sh.italic) { v = "<i>" + v + "</i>"; } return v; }
-// Short everyday lines (2 to 4 words, no capital letters inside, no digits) that keep coming back in many films are learned too:
+// Short everyday lines (2 to 8 words, no capital letters inside, no digits) that keep coming back in many films are learned too:
 // after they were seen LEARN_AFTER times they are cached like the stock phrases. One-word lines are never learned (they may be names).
 const LEARN_AFTER = 2;
 function isLearnable(t) {
     const raw = String(t || "");
-    if (raw.length > 60 || /\n/.test(raw)) { return false; }
+    if (raw.length > 80 || /\n/.test(raw)) { return false; }
     const x = raw.replace(/<[^>]*>/g, "").replace(/^[\s\-–—]+/, "").trim();
-    if (x.length > 45) { return false; }
+    if (x.length > 60) { return false; }
     if (!/^[A-Za-z][A-Za-z' ,.!?]*$/.test(x)) { return false; }
     const words = x.replace(/[,.!?]+/g, " ").trim().split(/\s+/);
-    if (words.length < 2 || words.length > 6) { return false; }
+    if (words.length < 2 || words.length > 8) { return false; }
     return !/[A-Z]/.test(x.slice(1).replace(/\bI\b|\bI'(m|ll|ve|d)\b/g, ""));
 }
 function isStock(t) { const raw = String(t || ""); if (raw.length > 60 || /\n/.test(raw)) { return false; } return STOCK_PHRASES.has(stockNorm(raw).replace(/\?$/, "")) || STOCK_PHRASES.has(stockNorm(raw)); }
@@ -1418,7 +1418,7 @@ ${JSON.stringify(inputItems)}
                 const ks = Array.from(new Set(learnNew.map(it => stockKey(language, style, it.text))));
                 const cnt = (await Promise.race([gL.redis(ks.map(k => ["HINCRBY", "lc:freq", k, 1]).concat([["EXPIRE", "lc:freq", 120 * 86400]])), new Promise(r => setTimeout(() => r(null), 1200))])) || [];
                 const sets = [];
-                ks.forEach((k, i) => { if (Number(cnt[i]) >= LEARN_AFTER) { const it = learnNew.find(x => stockKey(language, style, x.text) === k), v = it && cleanSaved(translationMap.get(it.index)); if (v && v.length <= 80) { sets.push(["SET", k, v, "EX", 120 * 86400, "NX"]); } } });
+                ks.forEach((k, i) => { if (Number(cnt[i]) >= LEARN_AFTER) { const it = learnNew.find(x => stockKey(language, style, x.text) === k), v = it && cleanSaved(translationMap.get(it.index)); if (v && v.length <= 110) { sets.push(["SET", k, v, "EX", 120 * 86400, "NX"]); } } });
                 if (sets.length) { await Promise.race([gL.redis(sets), new Promise(r => setTimeout(r, 1200))]); }
             } catch (e) { /* ignore */ }
         }

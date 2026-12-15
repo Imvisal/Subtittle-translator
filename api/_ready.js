@@ -821,7 +821,7 @@ module.exports = async function ready(req, res) {
                     let v = vals[j]; if (!v) { return; }
                     if (String(v).charAt(0) === "{") { try { v = JSON.parse(v).s; } catch (e) { return; } }
                     v = T.cleanSaved(v);
-                    if (v && v.length <= 80 && !/[A-Za-z]{4,}/.test(v)) { sets.push(["SET", k, v, "EX", 120 * 86400, "NX"]); }
+                    if (v && v.length <= 110 && !/[A-Za-z]{4,}/.test(v)) { sets.push(["SET", k, v, "EX", 120 * 86400, "NX"]); }
                 });
                 if (sets.length) { await redis(sets); seeded += sets.length; }
             }
