@@ -1,4 +1,4 @@
-/* Vercel cron -> starts the "Auto translate" GitHub workflow.
+/* Timer (cron-job.org / GitHub schedule; was Vercel cron) -> starts the "Auto translate" GitHub workflow.
    GitHub's own schedule is often late or skipped, so Vercel (vercel.json "crons", twice a day) asks GitHub to start it.
    The workflow itself checks that it is the last hour before the Gemini reset and does nothing otherwise.
 
@@ -26,7 +26,10 @@ module.exports = async function runnerCron(req, res) {
     const adminOk = require("./_admin.js").isAdmin(req);
     if (!adminOk && !(secret && got && same(got, secret))) { return res.status(401).json({ error: "Unauthorized" }); }
     const act = (String(req.url || "").match(/[?&]act=([a-z]+)/) || [])[1] || "";
-    if (act && !adminOk) { return res.status(401).json({ error: "Unauthorized" }); }
+    // an outside timer (cron-job.org) holding only CRON_SECRET may start the daily FILMS run and the gap filler as well, nothing else
+    const cronActs = ["startfilms", "startgaps"];
+    if (act && !adminOk && cronActs.indexOf(act) === -1) { return res.status(401).json({ error: "Unauthorized" }); }
+    const timer = !adminOk;                      // started by a timer, not by a person: the normal quota reserve for visitors stays (no "manual" flag)
     const g = require("./_google");
 
     if (act === "summary" || act === "link") { return require("./_daily.js").adminAct(req, res, act); }
@@ -99,14 +102,14 @@ module.exports = async function runnerCron(req, res) {
         }
         if (act === "startfilms") {
             if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going" }); }
-            try { await g.redis([["DEL", "aq:stop", "aq:only"], ["SET", "aq:manual", "1", "EX", "5700"]]); } catch (e) { /* ignore */ }   // "Run films now": no quota reserve for ~95 minutes (like Run now)
+            try { await g.redis(timer ? [["DEL", "aq:stop", "aq:only", "aq:manual"]] : [["DEL", "aq:stop", "aq:only"], ["SET", "aq:manual", "1", "EX", "5700"]]); } catch (e) { /* ignore */ }   // "Run films now": no quota reserve for ~95 minutes (like Run now)
             const r = await gh("/actions/workflows/auto-films.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
             if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-films.yml is not in the runner repo yet" : await ghMsg(r) }); }
             return res.status(200).json({ ok: true, started: true });
         }
         if (act === "startgaps") {
             if ((await active()).length) { return res.status(200).json({ ok: false, error: "A run is already going" }); }
-            try { await g.redis([["DEL", "aq:stop", "aq:only", "aq:gapnew"], ["SET", "aq:manual", "1", "EX", "5700"]]); } catch (e) { /* ignore */ }
+            try { await g.redis(timer ? [["DEL", "aq:stop", "aq:only", "aq:gapnew", "aq:manual"]] : [["DEL", "aq:stop", "aq:only", "aq:gapnew"], ["SET", "aq:manual", "1", "EX", "5700"]]); } catch (e) { /* ignore */ }
             const r = await gh("/actions/workflows/auto-gaps.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
             if (r.status !== 204) { return res.status(502).json({ error: r.status === 404 ? "auto-gaps.yml is not in the runner repo yet" : await ghMsg(r) }); }
             return res.status(200).json({ ok: true, started: true });
@@ -153,14 +156,19 @@ module.exports = async function runnerCron(req, res) {
             return res.status(200).json({ ok: true, started: true });
         }
 
-        try { await g.redis([["DEL", "aq:manual", "aq:all", "aq:only"]]); } catch (e) { /* ignore */ }      // a scheduled run keeps the normal limits
-        const r = await fetch("https://api.github.com/repos/" + repo + "/actions/workflows/auto-translate.yml/dispatches", {
-            method: "POST",
-            headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "sinsubz-cron", "Content-Type": "application/json" },
-            body: JSON.stringify({ ref: "main", inputs: { source: "cron" } }),
-            signal: AbortSignal.timeout(8000)
-        });
-        if (r.status !== 204) { return res.status(502).json({ error: await ghMsg(r) }); }
+        // GitHub's own schedule (or the earlier timer call) may have started a run already: then no second one is started, but the checks below still happen
+        let already = false;
+        try { already = (await active()).length > 0; } catch (e) { /* unknown: start one as before */ }
+        if (!already) {
+            try { await g.redis([["DEL", "aq:manual", "aq:all", "aq:only"]]); } catch (e) { /* ignore */ }      // a scheduled run keeps the normal limits
+            const r = await fetch("https://api.github.com/repos/" + repo + "/actions/workflows/auto-translate.yml/dispatches", {
+                method: "POST",
+                headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "sinsubz-cron", "Content-Type": "application/json" },
+                body: JSON.stringify({ ref: "main", inputs: { source: "cron" } }),
+                signal: AbortSignal.timeout(8000)
+            });
+            if (r.status !== 204) { return res.status(502).json({ error: await ghMsg(r) }); }
+        }
         // every day: look for new episodes / seasons of Ready series (time-boxed; the 20 h rule spreads it over the two daily calls).
         // The second call of the day (after the Gemini reset) also starts the gap filler for ONLY that list, once a day.
         try {
@@ -179,7 +187,7 @@ module.exports = async function runnerCron(req, res) {
                 }
             }
         } catch (e) { /* the new-episode step never blocks the normal run */ }
-        return res.status(200).json({ ok: true, started: true });
+        return res.status(200).json({ ok: true, started: !already, running: already });
     } catch (e) {
         return res.status(502).json({ error: "Could not reach GitHub" });
     }

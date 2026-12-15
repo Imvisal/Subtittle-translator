@@ -76,3 +76,18 @@ New API files in `api/` must be added to the import list in `cf/worker.js`.
 - `VAPID_PRIVATE_KEY`
 - `VAPID_PUBLIC_KEY`
 - `VAPID_SUBJECT`
+
+## A steadier timer than GitHub's schedule (cron-job.org, free)
+
+GitHub's own `schedule:` is often late or skipped. A free outside timer calls the same endpoint on time:
+
+1. cron-job.org -> Create cronjob. Time zone **UTC**.
+2. Job 1 (series run): URL `https://sinsubs.site/api/stats?cron=runner`, schedule `20 6 * * *`. Job 2: the same URL at `20 7 * * *`.
+   Advanced -> Request method GET, Header `Authorization` = `Bearer <CRON_SECRET>` (the same value as the Cloudflare secret).
+3. Job 3 (films run, any time of day): URL `https://sinsubs.site/api/stats?cron=runner&act=startfilms`, once a day, same header.
+   Optional job 4 (gap filler): `...&act=startgaps`, twice a week.
+4. A good answer is `{"ok":true,"started":true}` (or `"running":true` when a run is already going, which is fine).
+
+`CRON_SECRET` may start only these (`startfilms`, `startgaps`, and the plain call); every other action still needs the admin key.
+Timer-started runs keep the normal Gemini quota reserve for visitors. Two timers (GitHub and cron-job.org) are fine together: a second run is not started while one is going.
+
