@@ -1080,6 +1080,39 @@ ${JSON.stringify(inputItems)}
                 }
             }
         } catch (e) { /* the cache is only a saving: translate everything normally */ }
+        // lines the AI already translated in an earlier film (translation memory "tm:p": one answer per English line): the same answer again, free.
+        // Only single-line cues of 4+ words without tags; anything else goes to the AI as before.
+        try {
+            const gM = require("./_google");
+            if (gM.hasRedis() && language === "si" && pending.length) {
+                const mk = [];
+                for (const it of pending) {
+                    const raw = String(it.text || "");
+                    if (/\n|[<>{}\[\]\u266A]/.test(raw) || /[\u0D80-\u0DFF]/.test(raw)) { continue; }
+                    const plain = raw.replace(/\s+/g, " ").trim().toLowerCase();
+                    if (plain.length < 14 || plain.length > 160 || plain.split(" ").length < 4) { continue; }
+                    mk.push([it, plain]);
+                }
+                let got = 0;
+                for (let i = 0; i < mk.length && i < 1500; i += 300) {
+                    const part = mk.slice(i, i + 300);
+                    const vals = (await Promise.race([gM.redis([["HMGET", "tm:p"].concat(part.map(x => x[1]))]), new Promise(r => setTimeout(() => r(null), 1500))]) || [[]])[0] || [];
+                    part.forEach((x, n) => {
+                        let v = vals[n]; if (!v) { return; }
+                        if (String(v).charAt(0) === "{") { try { v = JSON.parse(v).s; } catch (e) { return; } }
+                        v = cleanSaved(String(v));
+                        if (v && v.length <= 200 && /[\u0D80-\u0DFF]/.test(v) && !/[A-Za-z]{4,}/.test(v)) { translationMap.set(x[0].index, wearLike(x[0].text, v)); got++; }
+                    });
+                }
+                if (got) {
+                    pending = input.filter(it => !translationMap.has(it.index));
+                    try {
+                        const mday = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+                        gM.redis([["HINCRBY", "stats:d:" + mday, "memhit", got], ["EXPIRE", "stats:d:" + mday, 120 * 86400]]).catch(() => null);
+                    } catch (e) { /* ignore */ }
+                }
+            }
+        } catch (e) { /* the memory is only a saving: the AI translates the rest */ }
         let usedKey = 0, usedModel = "", usedTries = 0, usedMt = false;
         // admin only (the "Test backup translator" button): skip Gemini and use the backup translator right away
         const forceMt = isRunner && String(req.headers["x-force-mt"] || "") === "1";
