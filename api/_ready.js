@@ -758,13 +758,19 @@ module.exports = async function ready(req, res) {
                 if (cur === "0" || keys.length >= 10000) { break; }
             }
             keys = keys.slice(0, 10000);
+            // the page lists the first 10,000 only: keep scanning (count only) so the real number can be shown
+            let total = keys.length, totalExact = cur === "0";
+            for (let i = 0; i < 120 && cur !== "0"; i++) {
+                const r = (await redis([["SCAN", cur, "MATCH", "lc:si:*", "COUNT", 2000]]))[0] || ["0", []];
+                cur = String(r[0]); total += (r[1] || []).length; totalExact = cur === "0";
+            }
             const vals = keys.length ? ((await redis([["MGET"].concat(keys)]))[0] || []) : [];
             const learned = keys.map((k, i) => ({ k: k.replace(/^lc:si:[a-z]+:/, ""), st: (/^lc:si:([a-z]+):/.exec(k) || [])[1] || "", v: vals[i] || "" }));
             const fr = (await redis([["HGETALL", "lc:freq"]]))[0] || [];
             const waiting = [];
             for (let i = 0; i < fr.length; i += 2) { waiting.push({ k: String(fr[i]).replace(/^lc:si:[a-z]+:/, ""), c: Number(fr[i + 1]) || 0 }); }
             waiting.sort((a, b) => b.c - a.c);
-            return res.status(200).json({ stock, learned, waiting: waiting.slice(0, 100) });
+            return res.status(200).json({ stock, learned, total, totalExact, waiting: waiting.slice(0, 100) });
         }
 
         if (act === "tmstat" && req.method === "GET") {

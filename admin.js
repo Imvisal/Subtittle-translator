@@ -451,8 +451,8 @@
         var out = $("lcOut"), q = (($("lcFind") || {}).value || "").trim().toLowerCase();
         if (!out || !lcData) { return; }
         out.textContent = "";
-        function sec(title, rows) {
-            var h = el("h3", "", title + " (" + rows.length + ")"); h.style.cssText = "margin:14px 0 6px;font-size:15px"; out.appendChild(h);
+        function sec(title, rows, countText) {
+            var h = el("h3", "", title + " (" + (countText || rows.length) + ")"); h.style.cssText = "margin:14px 0 6px;font-size:15px"; out.appendChild(h);
             var box = el("div"); box.style.cssText = "max-height:260px;overflow:auto;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.7";
             box.textContent = rows.length ? "" : "Nothing here yet.";
             rows.slice(0, 1000).forEach(function (r) {
@@ -472,7 +472,7 @@
             out.appendChild(box);
         }
         function f(a) { return q ? a.filter(function (x) { return x.toLowerCase().indexOf(q) !== -1; }) : a; }
-        sec("Learned", lcData.learned.filter(function (x) { return !q || (x.k + " " + x.v).toLowerCase().indexOf(q) !== -1; }).map(function (x) { return { text: x.k + "  →  " + x.v, k: x.k, st: x.st }; }));
+        sec("Learned", lcData.learned.filter(function (x) { return !q || (x.k + " " + x.v).toLowerCase().indexOf(q) !== -1; }).map(function (x) { return { text: x.k + "  →  " + x.v, k: x.k, st: x.st }; }), lcData.total && lcData.total > lcData.learned.length ? (lcData.total + (lcData.totalExact ? "" : "+") + " saved in all, the first " + lcData.learned.length + " are listed") : "");
         sec("Waiting to be learned (seen so far)", f(lcData.waiting.map(function (x) { return x.k + "  ×" + x.c; })));
         sec("Fixed list", f(lcData.stock));
     }
