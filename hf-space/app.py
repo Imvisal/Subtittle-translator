@@ -52,7 +52,7 @@ def translate(req: Req, x_api_key: str = Header(default="")):
     t0 = time.time()
     with lock:
         res = translator.translate_batch(srcs, target_prefix=[[TGT]] * len(srcs), beam_size=BEAM, max_decoding_length=128, max_batch_size=16, batch_type="examples",
-                                         return_scores=True, normalize_scores=True, repetition_penalty=1.1, no_repeat_ngram_size=4)
+                                         return_scores=True, repetition_penalty=1.1, no_repeat_ngram_size=4)
     out, scores, ratios = [], [], []
     for i, r in enumerate(res):
         toks = r.hypotheses[0]
