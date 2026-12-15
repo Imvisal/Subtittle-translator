@@ -446,7 +446,22 @@
     }
 
     // saved phrase list (translation cache)
-    var lcData = null;
+    var lcData = null, lcBadOnly = false;
+    // entries that look wrong: the Sinhala is much longer/shorter than the English, a question mark is missing or added, stray quote marks, left-over English
+    function suspect(k, v) {
+        var en = String(k || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim(), si = String(v || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim(), r = [];
+        if (!en || !si) { return ""; }
+        var ratio = si.length / en.length, ew = en.split(" ").length, sw = si.split(" ").length;
+        if (ratio > 2.4 && si.length > 14) { r.push("Sinhala much longer than the English"); }
+        if (ratio < 0.4 && en.length > 8) { r.push("Sinhala much shorter"); }
+        if (sw > ew * 3 + 3) { r.push("too many words"); }
+        if (/\?\s*$/.test(en) && !/\?\s*$/.test(si)) { r.push("question mark missing"); }
+        if (!/\?\s*$/.test(en) && /\?\s*$/.test(si)) { r.push("question mark added"); }
+        if (/["\u201c\u201d]/.test(si) && !/["\u201c\u201d]/.test(en)) { r.push("quote marks added"); }
+        if (/[A-Za-z]{3,}/.test(si)) { r.push("English left in it"); }
+        if ((en.match(/\d+/g) || []).join(",") !== (si.match(/\d+/g) || []).join(",")) { r.push("numbers differ"); }
+        return r.join("; ");
+    }
     function renderLc() {
         var out = $("lcOut"), q = (($("lcFind") || {}).value || "").trim().toLowerCase();
         if (!out || !lcData) { return; }
@@ -472,6 +487,13 @@
             out.appendChild(box);
         }
         function f(a) { return q ? a.filter(function (x) { return x.toLowerCase().indexOf(q) !== -1; }) : a; }
+        if (lcBadOnly) {
+            var bad = [];
+            lcData.learned.forEach(function (x) { var why = suspect(x.k, x.v); if (why && (!q || (x.k + " " + x.v).toLowerCase().indexOf(q) !== -1)) { bad.push({ text: x.k + "  \u2192  " + x.v + "   [" + why + "]", k: x.k, st: x.st, n: why.split(";").length }); } });
+            bad.sort(function (a, b) { return b.n - a.n; });
+            sec("Suspicious entries (check them, press Remove on the wrong ones)", bad);
+            return;
+        }
         sec("Learned", lcData.learned.filter(function (x) { return !q || (x.k + " " + x.v).toLowerCase().indexOf(q) !== -1; }).map(function (x) { return { text: x.k + "  →  " + x.v, k: x.k, st: x.st }; }), lcData.total && lcData.total > lcData.learned.length ? (lcData.total + (lcData.totalExact ? "" : "+") + " saved in all, the first " + lcData.learned.length + " are listed") : "");
         sec("Waiting to be learned (seen so far)", f(lcData.waiting.map(function (x) { return x.k + "  ×" + x.c; })));
         sec("Fixed list", f(lcData.stock));
@@ -675,7 +697,7 @@
             lcData = d; if (m) { m.textContent = ""; } renderLc();
         }).catch(function () { if (m) { m.textContent = "Could not load the list."; } });
     }
-    (function () { var b = $("lcGo"), i = $("lcFind"); if (b) { b.addEventListener("click", loadLc); } if (i) { i.addEventListener("input", renderLc); } })();
+    (function () { var b = $("lcGo"), i = $("lcFind"), w = $("lcBad"); if (b) { b.addEventListener("click", function () { lcBadOnly = false; loadLc(); }); } if (w) { w.addEventListener("click", function () { lcBadOnly = true; if (lcData) { renderLc(); } else { loadLc(); } }); } if (i) { i.addEventListener("input", renderLc); } })();
 
     function loadSubDl() {
         fetch("/api/stats?ready=dlstats", { headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
