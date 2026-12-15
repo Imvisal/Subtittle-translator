@@ -38,12 +38,6 @@ module.exports = async function runnerCron(req, res) {
         try { const [v, a, o] = await g.redis([["GET", "aq:stop"], ["GET", "aq:all"], ["GET", "aq:only"]]); return res.status(200).json({ stop: !!v, all: !!a, only: o || "" }); } catch (e) { return res.status(200).json({ stop: false, all: false, only: "" }); }
     }
 
-    // the scheduled call (no act): also fill a few missing Sinhala story intros, so no title needs a visit to get one
-    if (!act) { try { await require("./_ready.js").fillMissingIntros(6, 12000); } catch (e) { /* never blocks the runner */ } }
-    if (!act) { try { await require("./_admin.js").premiumReminders(); } catch (e) { /* never blocks the runner */ } }
-    if (!act) { try { await require("./_telegram.js").keepHook(); } catch (e) { /* the join-channel rule is re-armed here; never blocks the runner */ } }
-    if (!act) { try { await require("./_daily.js").sendIfDue(); } catch (e) { /* the daily Telegram summary never blocks the runner */ } }     // "Premium ends soon" e-mails
-
     if (!token) { return res.status(503).json({ error: "GITHUB_DISPATCH_TOKEN is not set" }); }
     const repo = /^[\w.-]+\/[\w.-]+$/.test(process.env.GITHUB_REPO || "") ? process.env.GITHUB_REPO : "visalhmg123-cell/sinsubz-runner1";
     const gh = (path, opt) => fetch("https://api.github.com/repos/" + repo + path, Object.assign({
@@ -169,6 +163,15 @@ module.exports = async function runnerCron(req, res) {
             });
             if (r.status !== 204) { return res.status(502).json({ error: await ghMsg(r) }); }
         }
+        // the housekeeping of the scheduled call (story intros, reminders, Telegram) runs AFTER the workflow is started and is cut off
+        // after 15 s, so a slow step can never keep the workflow from starting (cron-job.org gives up after 30 s)
+        const housekeeping = async () => {
+            try { await require("./_ready.js").fillMissingIntros(6, 8000); } catch (e) { /* never blocks the runner */ }
+            try { await require("./_admin.js").premiumReminders(); } catch (e) { /* "Premium ends soon" e-mails; never blocks the runner */ }
+            try { await require("./_telegram.js").keepHook(); } catch (e) { /* the join-channel rule is re-armed here; never blocks the runner */ }
+            try { await require("./_daily.js").sendIfDue(); } catch (e) { /* the daily Telegram summary never blocks the runner */ }
+        };
+        await Promise.race([housekeeping(), new Promise(ok => setTimeout(ok, 15000))]);
         // every day: look for new episodes / seasons of Ready series (time-boxed; the 20 h rule spreads it over the two daily calls).
         // The second call of the day (after the Gemini reset) also starts the gap filler for ONLY that list, once a day.
         try {
