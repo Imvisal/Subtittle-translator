@@ -4523,6 +4523,22 @@ function addSinSubzCredit(subs) {
         out.unshift({ number: 0, timestamp: clock(0.4) + " --> " + clock(0.4 + dur), text: SINSUBZ_CREDIT });
     }
 
+    // middle of the film: the credit at the TOP of the screen ({\an8}) for 5 s, in the quiet gap nearest to the middle (no gap of 5.5 s -> none)
+    if (last > 600) {
+        const rows = list.map(sb => { const mm = re.exec(String(sb.timestamp || "")); return mm ? { a: toSec(mm[1], mm[2], mm[3], mm[4]), b: toSec(mm[5], mm[6], mm[7], mm[8]), sb } : null; }).filter(Boolean).sort((x, y) => x.a - y.a);
+        let best = null, maxEnd = 0;
+        for (let n = 0; n + 1 < rows.length; n++) {
+            maxEnd = Math.max(maxEnd, rows[n].b);
+            const gap = rows[n + 1].a - maxEnd;
+            if (gap >= 5.5 && maxEnd > last * 0.25 && maxEnd < last * 0.75) { const d = Math.abs((maxEnd + rows[n + 1].a) / 2 - last / 2); if (!best || d < best.d) { best = { d, at: maxEnd + 0.4 }; } }
+        }
+        if (best) {
+            out.push({ number: 0, timestamp: clock(best.at) + " --> " + clock(best.at + 5), text: "{\\an8}" + SINSUBZ_CREDIT });
+            const toStart = sb => { const mm = re.exec(String(sb.timestamp || "")); return mm ? toSec(mm[1], mm[2], mm[3], mm[4]) : 0; };
+            out.sort((x, y) => toStart(x) - toStart(y));
+        }
+    }
+
     // end: right after the last line
     out.push({ number: 0, timestamp: clock(last + 1) + " --> " + clock(last + 5), text: SINSUBZ_CREDIT });
 

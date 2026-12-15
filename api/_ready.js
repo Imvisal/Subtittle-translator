@@ -31,30 +31,37 @@ const q = req => { try { return Object.fromEntries(new URL(req.url, "http://x").
 const CREDIT = 'Sinhala Subtitles by SinSubz\nඅලුත්ම Movies සහ TV series වල සිංහල උපසිරැසි සඳහා\n<font color="#FFFF00">Sinsubs.site</font>';
 function withCredit(srt) {
     try {
-        // files saved with an older credit wording (or a small "s" in Subtitles) get the current one
-        const swapped = String(srt).replace(/Sinhala [Ss]ubtitles by SinSubz(\r?\n)(?:අලුත්ම[^\n<]*?(?:[–-] |\r?\n))?<font color="#FFFF00">Sinsubs\.site<\/font>/g, (m, nl) => CREDIT.replace(/\n/g, nl));
-        if (/Sinsubs\.site/i.test(swapped)) { return swapped; }
-        srt = swapped;
-        const txt = String(srt).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+        const txt = String(srt).replace(/^﻿/, "").replace(/\r\n/g, "\n");
         const re = /(\d+):(\d\d):(\d\d)[,.](\d{1,3})\s*-->\s*(\d+):(\d\d):(\d\d)[,.](\d{1,3})/;
+        const t = (h, mi, se, ms) => (+h) * 3600 + (+mi) * 60 + (+se) + (+String(ms).padEnd(3, "0")) / 1000;
         const blocks = txt.split(/\n{2,}/).map(b => b.trim()).filter(Boolean);
         const cues = [];
-        let first = Infinity, last = 0;
         for (const b of blocks) {
             const lines = b.split("\n");
             const i = lines.findIndex(l => re.test(l));
             if (i < 0) { continue; }
-            const m = re.exec(lines[i]);
-            const t = (h, mi, se, ms) => (+h) * 3600 + (+mi) * 60 + (+se) + (+String(ms).padEnd(3, "0")) / 1000;
-            first = Math.min(first, t(m[1], m[2], m[3], m[4]));
-            last = Math.max(last, t(m[5], m[6], m[7], m[8]));
-            cues.push({ ts: lines[i].trim(), text: lines.slice(i + 1).join("\n") });
+            const m = re.exec(lines[i]), text = lines.slice(i + 1).join("\n");
+            if (/Sinsubs\.site/i.test(text) && /SinSubz/i.test(text)) { continue; }          // the credit cues (any wording) are rebuilt below
+            cues.push({ ts: lines[i].trim(), text, a: t(m[1], m[2], m[3], m[4]), b: t(m[5], m[6], m[7], m[8]) });
         }
-        if (!cues.length || !isFinite(first)) { return srt; }
+        if (!cues.length) { return srt; }
+        cues.sort((x, y) => x.a - y.a);
+        const first = cues[0].a, last = Math.max.apply(null, cues.map(c => c.b));
         const clock = sec => { const ms = Math.max(0, Math.round(sec * 1000)); const p = (n, w) => String(n).padStart(w, "0"); return p(Math.floor(ms / 3600000), 2) + ":" + p(Math.floor((ms % 3600000) / 60000), 2) + ":" + p(Math.floor((ms % 60000) / 1000), 2) + "," + p(ms % 1000, 3); };
-        if (first >= 3.4) { cues.unshift({ ts: clock(0.4) + " --> " + clock(0.4 + Math.min(4, first - 0.9)), text: CREDIT }); }
-        cues.push({ ts: clock(last + 1) + " --> " + clock(last + 5), text: CREDIT });
-        return cues.map((c, i) => (i + 1) + "\n" + c.ts + "\n" + c.text).join("\n\n") + "\n";
+        const out = cues.slice();
+        if (first >= 3.4) { const d = Math.min(4, first - 0.9); out.unshift({ ts: clock(0.4) + " --> " + clock(0.4 + d), text: CREDIT, a: 0.4 }); }
+        // middle of the film: the credit at the TOP of the screen ({\an8}) for 5 s, in the quiet gap nearest to the middle (no gap of 5.5 s -> none)
+        if (last > 600) {
+            let best = null;
+            for (let n = 0; n + 1 < cues.length; n++) {
+                const gs = Math.max.apply(null, cues.slice(0, n + 1).map(c => c.b)), ge = cues[n + 1].a;
+                if (ge - gs >= 5.5 && gs > last * 0.25 && gs < last * 0.75) { const d = Math.abs((gs + ge) / 2 - last / 2); if (!best || d < best.d) { best = { d, at: gs + 0.4 }; } }
+            }
+            if (best) { out.push({ ts: clock(best.at) + " --> " + clock(best.at + 5), text: "{\\an8}" + CREDIT, a: best.at }); }
+        }
+        out.push({ ts: clock(last + 1) + " --> " + clock(last + 5), text: CREDIT, a: last + 1 });
+        out.sort((x, y) => x.a - y.a);
+        return out.map((c, i) => (i + 1) + "\n" + c.ts + "\n" + c.text).join("\n\n") + "\n";
     } catch (e) { return srt; }
 }
 
