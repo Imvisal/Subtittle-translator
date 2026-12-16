@@ -1638,7 +1638,19 @@
             t.appendChild(el("b", "", it.t + (it.y ? " (" + it.y + ")" : "")));
             t.appendChild(el("div", "muted", it.type === "tv" ? it.eps.length + " episode" + (it.eps.length === 1 ? "" : "s") : "Film"));
             head.appendChild(t);
-            var arrow = el("span", "muted", it.eps.length === 1 && it.type !== "tv" ? "" : "Open"); head.appendChild(arrow);
+            var arrow = el("span", "muted", it.eps.length === 1 && it.type !== "tv" ? "" : "Open");
+            var side = el("div", "row", ""); side.style.gap = "10px"; side.appendChild(arrow);
+            var rm = el("button", "ghost", it.type === "tv" ? "Delete series" : "Delete film"); rm.type = "button";
+            rm.addEventListener("click", function (ev) {
+                ev.stopPropagation();
+                var what = it.type === "tv" ? "the whole series page and all " + it.eps.length + " episode subtitle" + (it.eps.length === 1 ? "" : "s") : "the film page and its subtitle";
+                if (!window.confirm("Delete " + it.t + (it.y ? " (" + it.y + ")" : "") + "?\n\nThis removes " + what + " from the site. It cannot be undone.")) { return; }
+                rm.disabled = true; rm.textContent = "Deleting...";
+                fetch("/api/stats?ready=del", { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" }, body: JSON.stringify({ imdb: it.id }) })
+                    .then(function (r) { if (!r.ok) { throw new Error("Failed (" + r.status + ")"); } rsItems = rsItems.filter(function (x) { return x.id !== it.id; }); rsRender(); })
+                    .catch(function (e) { rm.disabled = false; rm.textContent = it.type === "tv" ? "Delete series" : "Delete film"; window.alert(e.message); });
+            });
+            side.appendChild(rm); head.appendChild(side);
             box.appendChild(head);
             var body = el("div", "", ""); body.style.cssText = "margin-top:8px"; body.hidden = true; box.appendChild(body);
             function fill() {
