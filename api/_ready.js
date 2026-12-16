@@ -497,10 +497,21 @@ async function watchProviders(m) {
     } catch (e) { return null; }
 }
 
-async function titleData(slug) {
+// Title pages read the WHOLE Ready index (HGETALL, it grows with every title the runner adds). A warm server keeps it for 30 s, so the next visitor does not pay for it again.
+let _titlesMemo = null;
+async function allTitlesMemo() {
+    if (_titlesMemo && Date.now() - _titlesMemo.t < 30000) { return _titlesMemo.list; }
     const list = await allTitles();
+    _titlesMemo = { t: Date.now(), list };
+    return list;
+}
+
+async function titleData(slug) {
+    const list = await allTitlesMemo();
     const m = list.find(x => x.slug === slug) || list.find(x => x.id === slug);
     if (!m) { return null; }
+    // the TMDB info and the "where to watch" lookup are independent: ask for both at once (one database round trip less)
+    const wpP = Promise.race([watchProviders(m), new Promise(r => setTimeout(() => r(null), 3500))]).catch(() => null);
     const info = (await tmdbInfo(m)) || { overview: "", tagline: "", genres: [], rating: 0, runtime: 0, trailer: "", seasons: {} };
     const seasons = {};
     const have = Object.values(m.eps || {});
@@ -512,7 +523,7 @@ async function titleData(slug) {
         Object.keys(seasons[n].have).forEach(e => { if (!eps.has(Number(e))) { eps.set(Number(e), { e: Number(e), name: "", air: "" }); } });
         seasons[n] = [...eps.values()].sort((a, b) => a.e - b.e).map(e => Object.assign(e, { ready: !!seasons[n].have[e.e], r: (seasons[n].have[e.e] || {}).r || "", n: (seasons[n].have[e.e] || {}).n || 0 }));
     });
-    const wp = await Promise.race([watchProviders(m), new Promise(r => setTimeout(() => r(null), 3500))]).catch(() => null);
+    const wp = await wpP;
     // "More Sinhala subtitles": other titles (same genre first, then the newest), plain links for visitors and for Google
     const tsOf = x => Math.max(0, ...Object.values(x.eps || {}).map(e => e.ts || 0));
     const mg = new Set(m.g || []);

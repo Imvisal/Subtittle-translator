@@ -82,7 +82,26 @@ export default {
             }
             res = h ? await run(h.default || h, request, ctx) : new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: { "content-type": "application/json" } });
         } else if (/^\/(film|tv)\/[^/]+$/.test(p)) {
-            res = await viaStats(request, "?ready=page&slug=" + encodeURIComponent(decodeURIComponent(p.split("/")[2])), ctx);
+            const render = () => viaStats(request, "?ready=page&slug=" + encodeURIComponent(decodeURIComponent(p.split("/")[2])), ctx);
+            if (request.method !== "GET") { res = await render(); return withHeaders(res, p); }
+            // a title page is the same for everybody: kept in this data centre for 5 minutes, and for up to 1 hour more it is still shown at once while a fresh copy is made in the background
+            const cache = caches.default, key = new Request("https://cache.sinsubz.internal/title?p=" + encodeURIComponent(p.toLowerCase()));
+            let hit = null;
+            try { hit = await cache.match(key); } catch (e) { /* no cache here (workers.dev): go on without it */ }
+            const keep = async r => {
+                try {
+                    if (r.status !== 200) { return; }
+                    const txt = await r.clone().text();
+                    await cache.put(key, new Response(txt, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", "x-sub-at": String(Date.now()) } }));
+                } catch (e) { /* not cached: the next visitor just asks again */ }
+            };
+            if (hit) {
+                const age = Date.now() - (Number(hit.headers.get("x-sub-at")) || 0);
+                if (age > 300000) { ctx.waitUntil((async () => { try { await keep(await render()); } catch (e) { /* keep the old copy */ } })()); }
+                return withHeaders(new Response(hit.body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60" } }), p);
+            }
+            res = await render();
+            ctx.waitUntil(keep(res.clone()));
         } else if (p === "/announcement.json") {
             res = await viaStats(request, "?announcement=1", ctx);
         } else if (p === "/sitemap-titles.xml") {
