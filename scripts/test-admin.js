@@ -494,6 +494,8 @@ function call(method, url, { headers = {}, body } = {}) {
             ok(pgOld.code === 301 && /\/tv\/game-of-thrones-sinhala-subtitles$/.test(String(pgOld.headers && (pgOld.headers.location || pgOld.headers.Location) || "")) || pgOld.code === 301, "old title address redirects (301) to the new one");
             ok(pg.code === 200 && /<title>Game of Thrones \(2011\) Sinhala Subtitles/.test(pg.body) && /id="tp-data"/.test(pg.body) && /rel="canonical" href="https:\/\/sinsubs.site\/tv\/game-of-thrones-sinhala-subtitles"/.test(pg.body), "title page html has SEO tags + data");
             ok((await call("GET", "/api/stats?ready=page&slug=nope")).code === 404, "unknown slug 404");
+            const hs = await call("GET", "/api/stats?ready=has&ids=tt0944947,tt9999999,bad");
+            ok(hs.code === 200 && hs.body.has["tt0944947"] === "/tv/game-of-thrones-sinhala-subtitles" && !hs.body.has["tt9999999"] && !("bad" in hs.body.has), "search box: which results are Ready (relative page address, unknown and bad ids left out)");
             const sm = await call("GET", "/api/stats?ready=sitemap");
             ok(sm.code === 200 && /sinsubs.site\/tv\/game-of-thrones/.test(sm.body), "titles sitemap");
             ok((await call("POST", "/api/stats?ready=del", { headers: AK, body: { imdb: "tt0944947", season: 1, episode: 1 } })).code === 200, "ready delete one episode");
