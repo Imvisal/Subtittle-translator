@@ -7,6 +7,10 @@ compatibility_flags = ["nodejs_compat"]
 [placement]
 mode = "smart"
 
+# plain (non-secret) settings; secrets stay in the Cloudflare dashboard
+[vars]
+TG_MINIAPP_URL = "https://t.me/sinsubzbot/sinhala_sub"
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"
