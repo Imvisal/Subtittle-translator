@@ -211,6 +211,7 @@ async function listView(tok, st, kind, pg) {
     if ((pg + 1) * PAGE < shown.length) { nav.push({ text: "More ›", callback_data: "gs:l:" + tok + ":" + (kind || "a") + ":" + (pg + 1) }); }
     if (nav.length) { rows.push(nav); }
     if (kind) { rows.push([{ text: "🔁 Show all", callback_data: "gs:l:" + tok + ":a:0" }]); }
+    if (/^https:\/\/t\.me\//.test(process.env.TG_MINIAPP_URL || "")) { rows.push([{ text: "📱 Open the SinSubz app", url: process.env.TG_MINIAPP_URL }]); }
     const text = "🔎 <b>" + esc(st.q) + "</b> · " + shown.length + " result" + (shown.length === 1 ? "" : "s") + "\n" + (shown.length ? "පහළින් ඔයාට ඕන එක තෝරන්න 👇 (✅ = Sinhala sub ready)" : "මේ වර්ගයේ results නෑ. \"Show all\" ඔබන්න.");
     return { text, reply_markup: { inline_keyboard: rows }, disable_web_page_preview: true };
 }

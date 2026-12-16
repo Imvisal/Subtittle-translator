@@ -38,6 +38,14 @@ const adRule = (cfg.headers || []).find(h => /ad-box/.test(h.source) && !/\(\?!/
 let hd = "";
 const block = (pat, list, detach) => { hd += pat + "\n"; (detach || []).forEach(k => { hd += "  ! " + k + "\n"; }); list.forEach(h => { hd += "  " + h.key + ": " + h.value + "\n"; }); hd += "\n"; };
 if (global) { block("/*", global.headers); }
+// the Telegram Mini App page (/tg): Telegram may frame it (Telegram Web) and its script is allowed
+if (global) {
+    const csp = global.headers.find(h => h.key === "Content-Security-Policy");
+    if (csp) {
+        const tgCsp = csp.value.replace("script-src 'self'", "script-src 'self' https://telegram.org").replace("frame-ancestors 'none'", "frame-ancestors https://web.telegram.org https://webk.telegram.org https://webz.telegram.org https://*.telegram.org");
+        ["/tg", "/tg.html"].forEach(pth => { hd += pth + "\n  ! X-Frame-Options\n  ! Content-Security-Policy\n  Content-Security-Policy: " + tgCsp + "\n\n"; });
+    }
+}
 if (adRule) {
     const own = new Set(adRule.headers.map(h => h.key.toLowerCase()));
     const gone = global ? global.headers.map(h => h.key).filter(k => !own.has(k.toLowerCase())) : [];
