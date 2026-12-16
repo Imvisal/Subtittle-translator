@@ -149,20 +149,20 @@ async function findTitle(q) {
     const key = process.env.OMDB_API_KEY;
     if (key) {
         try {
-            const r = await fetch("https://www.omdbapi.com/?apikey=" + encodeURIComponent(key) + "&s=" + encodeURIComponent(q) + "&page=1", { signal: AbortSignal.timeout(5000) });
-            const j = await r.json();
-            if (j && j.Response === "True") { (j.Search || []).filter(x => x.Type === "movie" || x.Type === "series").forEach(x => out.push({ id: x.imdbID, t: x.Title, y: String(x.Year || "").slice(0, 4), type: x.Type === "series" ? "tv" : "movie", p: x.Poster && x.Poster !== "N/A" ? x.Poster : "" })); }
+            const pages = await Promise.all([1, 2].map(pg => fetch("https://www.omdbapi.com/?apikey=" + encodeURIComponent(key) + "&s=" + encodeURIComponent(q) + "&page=" + pg, { signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null)));
+            pages.forEach(j => { if (j && j.Response === "True") { (j.Search || []).filter(x => x.Type === "movie" || x.Type === "series").forEach(x => { if (!out.some(o => o.id === x.imdbID)) { out.push({ id: x.imdbID, t: x.Title, y: String(x.Year || "").slice(0, 4), type: x.Type === "series" ? "tv" : "movie", p: x.Poster !== "N/A" ? x.Poster : "" }); } }); } });
         } catch (e) { /* TMDB below */ }
     }
-    if (!out.length) {
+    if (out.length < 10) {                      // few matches: top up (or fill) from TMDB so there are similar titles to pick from
         try {
             const alt = await require("./search.js").tmdbSearch(q);
-            (alt || []).forEach(x => out.push({ id: x.imdbID, t: x.title, y: String(x.year || "").slice(0, 4), type: x.type === "series" ? "tv" : "movie", p: x.poster || "" }));
+            const seen = new Set(out.map(x => x.id));
+            (alt || []).forEach(x => { if (x.imdbID && !seen.has(x.imdbID)) { seen.add(x.imdbID); out.push({ id: x.imdbID, t: x.title, y: String(x.year || "").slice(0, 4), type: x.type === "series" ? "tv" : "movie", p: x.poster || "" }); } });
         } catch (e) { /* nothing */ }
     }
     const nq = normT(q);
-    out.sort((a, b) => (normT(b.t) === nq) - (normT(a.t) === nq));       // an exact title first
-    return out;
+    const rank = x => { const n = normT(x.t); return n === nq ? 0 : n.indexOf(nq) === 0 ? 1 : (" " + n + " ").indexOf(" " + nq + " ") >= 0 ? 2 : 3; };
+    return out.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map(o => o.x);       // exact title, then titles that start with it, then the rest in search order
 }
 async function groupSearch(m) {
     try {
@@ -177,7 +177,7 @@ async function groupSearch(m) {
         if (!hits.length) { if (forced) { await tg("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "😕 \"" + q + "\" හොයාගන්න බැරි වුණා. නම හරියට ඉංග්‍රීසියෙන් ලියන්න.\n" + SITE }); } return; }
         const hit = hits[0];
         if (!forced && normT(hit.t) !== normT(q) && !(normT(q).length >= 5 && normT(hit.t).indexOf(normT(q)) === 0)) { return; }       // plain chat: only a clear title match
-        const st = { u: m.from.id, q, hits: hits.slice(0, 8).map(h => ({ id: h.id, t: String(h.t || "").slice(0, 80), y: h.y || "", type: h.type, p: /^https:\/\//.test(h.p || "") ? h.p : "" })) };
+        const st = { u: m.from.id, q, hits: hits.slice(0, 24).map(h => ({ id: h.id, t: String(h.t || "").slice(0, 80), y: h.y || "", type: h.type, p: /^https:\/\//.test(h.p || "") ? h.p : "" })) };
         const tok = crypto.randomBytes(4).toString("hex");
         if (hasRedis()) { await redis([["SET", "tg:gs:r:" + tok, JSON.stringify(st), "EX", "3600"]]); }
         const lv = await listView(tok, st, "");
@@ -198,16 +198,20 @@ async function readyMeta(ids) {
     return out;
 }
 const btnTitle = (h, rd) => (rd ? "✅ " : "") + (h.type === "tv" ? "📺 " : "🎬 ") + h.t.slice(0, 44) + (h.y ? " (" + h.y + ")" : "");
-async function listView(tok, st, kind) {
+const PAGE = 8;
+async function listView(tok, st, kind, pg) {
+    pg = Math.max(0, pg || 0);
     const rd = await readyMeta(st.hits.map(h => h.id));
-    const rows = [[{ text: "🎬 Movies" + (kind === "m" ? " ✓" : ""), callback_data: "gs:l:" + tok + ":m" }, { text: "📺 Series" + (kind === "t" ? " ✓" : ""), callback_data: "gs:l:" + tok + ":t" }]];
-    let n = 0;
-    st.hits.forEach((h, i) => {
-        if (kind && (h.type === "tv") !== (kind === "t")) { return; }
-        n++; rows.push([{ text: btnTitle(h, !!rd[h.id]), callback_data: "gs:p:" + tok + ":" + i }]);
-    });
-    if (kind) { rows.push([{ text: "🔁 Show all", callback_data: "gs:l:" + tok + ":a" }]); }
-    const text = "🔎 <b>" + esc(st.q) + "</b>\n" + (n ? "පහළින් ඔයාට ඕන එක තෝරන්න 👇 (✅ = Sinhala sub ready)" : "මේ වර්ගයේ results නෑ. \"Show all\" ඔබන්න.");
+    const rows = [[{ text: "🎬 Movies" + (kind === "m" ? " ✓" : ""), callback_data: "gs:l:" + tok + ":m:0" }, { text: "📺 Series" + (kind === "t" ? " ✓" : ""), callback_data: "gs:l:" + tok + ":t:0" }]];
+    const shown = st.hits.map((h, i) => ({ h, i })).filter(o => !kind || (o.h.type === "tv") === (kind === "t"));
+    if (pg * PAGE >= shown.length) { pg = 0; }
+    shown.slice(pg * PAGE, (pg + 1) * PAGE).forEach(o => rows.push([{ text: btnTitle(o.h, !!rd[o.h.id]), callback_data: "gs:p:" + tok + ":" + o.i }]));
+    const nav = [];
+    if (pg > 0) { nav.push({ text: "‹ Prev", callback_data: "gs:l:" + tok + ":" + (kind || "a") + ":" + (pg - 1) }); }
+    if ((pg + 1) * PAGE < shown.length) { nav.push({ text: "More ›", callback_data: "gs:l:" + tok + ":" + (kind || "a") + ":" + (pg + 1) }); }
+    if (nav.length) { rows.push(nav); }
+    if (kind) { rows.push([{ text: "🔁 Show all", callback_data: "gs:l:" + tok + ":a:0" }]); }
+    const text = "🔎 <b>" + esc(st.q) + "</b> · " + shown.length + " result" + (shown.length === 1 ? "" : "s") + "\n" + (shown.length ? "පහළින් ඔයාට ඕන එක තෝරන්න 👇 (✅ = Sinhala sub ready)" : "මේ වර්ගයේ results නෑ. \"Show all\" ඔබන්න.");
     return { text, reply_markup: { inline_keyboard: rows }, disable_web_page_preview: true };
 }
 async function tvSeasons(imdb) {
@@ -247,11 +251,11 @@ async function menuCallback(cq) {
     if (cq.from.id !== st.u) { await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "මේ menu එක වෙන කෙනෙක්ගේ search එකක්. ඔයාගේ එක හොයන්න: /sub <name>", show_alert: true }); return; }
     await tg("answerCallbackQuery", { callback_query_id: cq.id });
     const edit = async v => { await tg("editMessageText", Object.assign({ chat_id: cq.message.chat.id, message_id: cq.message.message_id, parse_mode: "HTML" }, v)); };
-    if (act === "l") { const k = a[3] === "m" ? "m" : a[3] === "t" ? "t" : ""; await edit(await listView(tok, st, k)); return; }
+    if (act === "l") { const k = a[3] === "m" ? "m" : a[3] === "t" ? "t" : ""; await edit(await listView(tok, st, k, Number(a[4]) || 0)); return; }
     const hit = st.hits[Number(a[3])];
     if (!hit) { return; }
     const rd = await readyMeta([hit.id]), rm = rd[hit.id] || null;
-    const back = [{ text: "‹ Back", callback_data: "gs:l:" + tok + ":a" }];
+    const back = [{ text: "‹ Back", callback_data: "gs:l:" + tok + ":a:0" }];
     if (act === "p") {
         if (hit.type !== "tv") { await sendCard(cq, hit, rm, 0, 0); return; }
         const sd = await tvSeasons(hit.id);

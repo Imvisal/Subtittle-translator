@@ -539,7 +539,7 @@ function call(method, url, { headers = {}, body } = {}) {
                 ok(kb && kb[0].length === 2 && /Movies/.test(kb[0][0].text) && /Series/.test(kb[0][1].text) && kb.length === 3, "group search: results message has Movies / Series row and one button per title");
                 const tok = kb ? kb[1][0].callback_data.split(":")[2] : "";
                 const cb = (data, uid) => hook({ callback_query: { id: "q" + Math.random(), data, from: { id: uid || 5 }, message: { message_id: 11, chat: { id: -100 } } } });
-                await cb("gs:l:" + tok + ":t");
+                await cb("gs:l:" + tok + ":t:0");
                 ok(last("editMessageText").body.reply_markup.inline_keyboard.length === 3, "group search: Series filter keeps only series (+ filter row + show all)");
                 await cb("gs:p:" + tok + ":0");
                 const sk = last("editMessageText").body.reply_markup.inline_keyboard;
