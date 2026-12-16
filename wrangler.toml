@@ -3,6 +3,10 @@ main = "cf/worker.js"
 compatibility_date = "2025-06-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Smart Placement: the Worker runs near the database it talks to (Upstash is far from Sri Lanka), not near the visitor. Pages that ask Redis several times answer much faster.
+[placement]
+mode = "smart"
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"
