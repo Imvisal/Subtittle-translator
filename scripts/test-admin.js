@@ -511,6 +511,53 @@ function call(method, url, { headers = {}, body } = {}) {
             ok(ag1.code === 200 && ag1.body.srt.indexOf("අලුත් පේළිය") < 0, "the other episode is untouched");
             const rl2 = await call("GET", "/api/stats?ready=list");
             ok(rl2.body.items[0].eps.length === 2 && rl2.body.items[0].eps[1].n === 5, "replace keeps the episode list and updates the line count");
+            // Telegram group search menu: results -> season -> episode -> banner
+            {
+                const env0 = { b: process.env.TG_BOT_TOKEN, g: process.env.TG_GROUP_ID, c: process.env.TG_FORCE_CHANNEL, o: process.env.OMDB_API_KEY, t: process.env.TMDB_API_KEY };
+                process.env.TG_BOT_TOKEN = "123:abc"; process.env.TG_GROUP_ID = "@grp"; process.env.TG_FORCE_CHANNEL = "@chan"; process.env.OMDB_API_KEY = "o"; process.env.TMDB_API_KEY = "t";
+                const sec = require("crypto").createHash("sha256").update("hook:123:abc").digest("hex").slice(0, 40);
+                const tgc = [], pf = global.fetch;
+                global.fetch = async (u, o) => {
+                    u = String(u);
+                    if (u.indexOf("api.telegram.org") >= 0) {
+                        const meth = u.split("/").pop(), body = o && o.body ? JSON.parse(o.body) : {};
+                        tgc.push({ meth, body });
+                        const r = meth === "getChat" ? { ok: true, result: { id: -100 } } : meth === "getChatMember" ? { ok: true, result: { status: "member" } } : { ok: true, result: {} };
+                        return { ok: true, json: async () => r };
+                    }
+                    if (u.indexOf("omdbapi.com") >= 0) { return { ok: true, json: async () => ({ Response: "True", Search: [{ Title: "Breaking Bad", Year: "2008", imdbID: "tt0903747", Type: "series", Poster: "https://x.example/p.jpg" }, { Title: "Breaking Bad Movie", Year: "2019", imdbID: "tt9999991", Type: "movie", Poster: "N/A" }] }) }; }
+                    if (u.indexOf("themoviedb.org/3/find/") >= 0) { return { ok: true, json: async () => ({ tv_results: [{ id: 1396 }] }) }; }
+                    if (u.indexOf("themoviedb.org/3/tv/1396") >= 0) { return { ok: true, json: async () => ({ seasons: [{ season_number: 0, episode_count: 3 }, { season_number: 1, episode_count: 7 }, { season_number: 2, episode_count: 13 }] }) }; }
+                    return pf(u, o);
+                };
+                const H = { headers: { "x-telegram-bot-api-secret-token": sec } };
+                const hook = body => call("POST", "/api/stats?tg=hook", Object.assign({ body }, H));
+                const last = m => tgc.filter(x => x.meth === m).pop();
+                await hook({ message: { message_id: 10, text: "/sub breaking bad", chat: { id: -100, type: "supergroup" }, from: { id: 5, first_name: "A" } } });
+                const lm = last("sendMessage");
+                const kb = lm && lm.body.reply_markup.inline_keyboard;
+                ok(kb && kb[0].length === 2 && /Movies/.test(kb[0][0].text) && /Series/.test(kb[0][1].text) && kb.length === 3, "group search: results message has Movies / Series row and one button per title");
+                const tok = kb ? kb[1][0].callback_data.split(":")[2] : "";
+                const cb = (data, uid) => hook({ callback_query: { id: "q" + Math.random(), data, from: { id: uid || 5 }, message: { message_id: 11, chat: { id: -100 } } } });
+                await cb("gs:l:" + tok + ":t");
+                ok(last("editMessageText").body.reply_markup.inline_keyboard.length === 3, "group search: Series filter keeps only series (+ filter row + show all)");
+                await cb("gs:p:" + tok + ":0");
+                const sk = last("editMessageText").body.reply_markup.inline_keyboard;
+                ok(sk[0].length === 2 && sk[0][0].text === "S1" && sk[0][1].text === "S2" && !/S0/.test(JSON.stringify(sk)), "group search: series shows its seasons (no specials)");
+                await cb("gs:n:" + tok + ":0:1:0");
+                const ek = last("editMessageText").body.reply_markup.inline_keyboard;
+                ok(ek[0].length === 5 && ek[0][0].text === "E1" && ek[1][1].text === "E7", "group search: season shows its episodes");
+                await cb("gs:e:" + tok + ":0:1:2");
+                const ph = last("sendPhoto");
+                ok(ph && /Get Sinhala sub/.test(JSON.stringify(ph.body.reply_markup)) && /pick=tt0903747/.test(JSON.stringify(ph.body.reply_markup)) && /s=1&e=2/.test(JSON.stringify(ph.body.reply_markup)), "group search: episode banner opens the translator on that episode when not ready");
+                const nSend = tgc.filter(x => x.meth === "sendPhoto" || x.meth === "sendMessage").length;
+                await cb("gs:p:" + tok + ":0", 77);
+                ok(last("answerCallbackQuery").body.show_alert === true && tgc.filter(x => x.meth === "sendPhoto" || x.meth === "sendMessage").length === nSend, "group search: another member cannot use this menu");
+                await cb("gs:p:" + tok + ":1");
+                ok(last("sendMessage") && /Get Sinhala sub/.test(JSON.stringify(last("sendMessage").body.reply_markup)) || /Get Sinhala sub/.test(JSON.stringify((last("sendPhoto") || {}).body)), "group search: a movie goes straight to its banner");
+                global.fetch = pf;
+                Object.keys(env0).forEach(k => { const n = { b: "TG_BOT_TOKEN", g: "TG_GROUP_ID", c: "TG_FORCE_CHANNEL", o: "OMDB_API_KEY", t: "TMDB_API_KEY" }[k]; if (env0[k] === undefined) { delete process.env[n]; } else { process.env[n] = env0[k]; } });
+            }
             const sm = await call("GET", "/api/stats?ready=sitemap");
             ok(sm.code === 200 && /sinsubs.site\/tv\/game-of-thrones/.test(sm.body), "titles sitemap");
             ok((await call("POST", "/api/stats?ready=del", { headers: AK, body: { imdb: "tt0944947", season: 1, episode: 1 } })).code === 200, "ready delete one episode");

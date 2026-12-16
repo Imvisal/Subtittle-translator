@@ -7087,7 +7087,14 @@ window.__sinsubzPremiumInfo = async function (mode) {
         window.addEventListener("load", function () {
             setTimeout(function () {
                 try { history.replaceState(null, "", location.pathname); } catch (e) { /* ignore */ }
-                selectSearchResult(item);
+                Promise.resolve(selectSearchResult(item)).then(function () {
+                    // from the Telegram bot: /?pick=..&ty=series&s=2&e=5 opens that episode straight away
+                    var sn = parseInt(p.get("s"), 10), ep = parseInt(p.get("e"), 10);
+                    if (item.type === "series" && sn > 0 && ep > 0) {
+                        var si = document.getElementById("seasonInput"), ei = document.getElementById("episodeInput"), bt = document.getElementById("findSubtitleBtn");
+                        if (si && ei && bt) { si.value = String(sn); ei.value = String(ep); bt.click(); }
+                    }
+                }).catch(function () { /* ignore */ });
             }, 400);
         });
     } catch (e) { /* ignore */ }

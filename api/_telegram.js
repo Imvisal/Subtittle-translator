@@ -137,8 +137,9 @@ async function tg(method, body) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // GROUP SEARCH: a member types a film / series / anime name in the group -> a card with the poster:
-//   - on the Ready list  -> "Download Sinhala subtitle" (the title page)
-//   - not ready yet      -> "Get Sinhala sub" (opens the SinSubz translator on that title)
+//   A button menu: results (Movies / Series filter) -> title -> (series) season -> episode -> a banner with
+//   - on the Ready list  -> "Download Sinhala sub" (the title page)
+//   - not ready yet      -> "Get Sinhala sub" (opens the SinSubz translator on that title / episode)
 // Commands always answer (/sub <name>, /search <name>, /find <name>). A plain short message answers only when it IS a Ready title
 // (so ordinary chat gets no reply). One answer per person every 8 seconds.
 // ---------------------------------------------------------------------------------------------------------------
@@ -176,29 +177,115 @@ async function groupSearch(m) {
         if (!hits.length) { if (forced) { await tg("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "😕 \"" + q + "\" හොයාගන්න බැරි වුණා. නම හරියට ඉංග්‍රීසියෙන් ලියන්න.\n" + SITE }); } return; }
         const hit = hits[0];
         if (!forced && normT(hit.t) !== normT(q) && !(normT(q).length >= 5 && normT(hit.t).indexOf(normT(q)) === 0)) { return; }       // plain chat: only a clear title match
-        const [raw] = hasRedis() ? await redis([["HGET", "rdy:idx", hit.id]]) : [null];
-        let rm = null; try { rm = raw ? JSON.parse(raw) : null; } catch (e) { rm = null; }
-        const poster = (rm && rm.p) || hit.p;
-        const tv = (rm ? rm.type : hit.type) === "tv";
-        let caption, markup;
-        if (rm) {
-            const slug = rm.slug || String(rm.t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
-            const url = SITE + (tv ? "/tv/" : "/film/") + slug + "-sinhala-subtitles";
-            const eps = Object.keys(rm.eps || {}).length;
-            caption = "🎬 <b>" + esc(rm.t) + (rm.y ? " (" + esc(rm.y) + ")" : "") + "</b>\n" + (tv ? "📺 TV series" + (eps ? " · " + eps + " episodes ready" : "") : "🎥 Movie") + "\n\n✅ Sinhala subtitle ready";
-            markup = { inline_keyboard: [[{ text: "Download Sinhala subtitle", url }], [{ text: "IMDb", url: "https://www.imdb.com/title/" + hit.id + "/" }]] };
-        } else {
-            const url = SITE + "/?pick=" + hit.id + "&t=" + encodeURIComponent(hit.t) + "&y=" + encodeURIComponent(hit.y) + "&ty=" + (tv ? "series" : "movie") + (/^https:\/\//.test(hit.p) ? "&p=" + encodeURIComponent(hit.p) : "");
-            caption = "🎬 <b>" + esc(hit.t) + (hit.y ? " (" + esc(hit.y) + ")" : "") + "</b>\n" + (tv ? "📺 TV series" : "🎥 Movie") + "\n\n⏳ තාම Ready list එකේ නෑ.\nSinSubz එකෙන් සිංහලට පරිවර්තනය කරගන්න පුළුවන් (විනාඩි කීපයක් යනවා).";
-            markup = { inline_keyboard: [[{ text: "Get Sinhala sub", url }], [{ text: "IMDb", url: "https://www.imdb.com/title/" + hit.id + "/" }]] };
-        }
-        const base = { chat_id: m.chat.id, parse_mode: "HTML", reply_to_message_id: m.message_id, reply_markup: markup };
-        if (/^https:\/\//.test(poster || "")) {
-            const r = await tg("sendPhoto", Object.assign({}, base, { photo: poster, caption }));
-            if (r.ok) { return; }
-        }
-        await tg("sendMessage", Object.assign({}, base, { text: caption, disable_web_page_preview: false }));
+        const st = { u: m.from.id, q, hits: hits.slice(0, 8).map(h => ({ id: h.id, t: String(h.t || "").slice(0, 80), y: h.y || "", type: h.type, p: /^https:\/\//.test(h.p || "") ? h.p : "" })) };
+        const tok = crypto.randomBytes(4).toString("hex");
+        if (hasRedis()) { await redis([["SET", "tg:gs:r:" + tok, JSON.stringify(st), "EX", "3600"]]); }
+        const lv = await listView(tok, st, "");
+        await tg("sendMessage", Object.assign({ chat_id: m.chat.id, parse_mode: "HTML", reply_to_message_id: m.message_id }, lv));
     } catch (e) { /* the group search must never break the bot */ }
+}
+
+
+// ---- the button menu: results (Movies / Series) -> title -> (series) season -> episode -> banner with "Download Sinhala sub" / "Get Sinhala sub" ----
+const pickUrl = (hit, tv, sn, ep) => SITE + "/?pick=" + hit.id + "&t=" + encodeURIComponent(hit.t) + "&y=" + encodeURIComponent(hit.y || "") + "&ty=" + (tv ? "series" : "movie")
+    + (tv && sn && ep ? "&s=" + sn + "&e=" + ep : "") + (/^https:\/\//.test(hit.p || "") ? "&p=" + encodeURIComponent(hit.p) : "");
+const slugOfMeta = rm => rm.slug || String(rm.t || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
+const readyUrl = rm => SITE + (rm.type === "tv" ? "/tv/" : "/film/") + slugOfMeta(rm) + "-sinhala-subtitles";
+async function readyMeta(ids) {
+    const out = {};
+    if (!hasRedis() || !ids.length) { return out; }
+    try { const [vals] = await redis([["HMGET", "rdy:idx", ...ids]]); ids.forEach((id, i) => { try { if (vals && vals[i]) { out[id] = JSON.parse(vals[i]); } } catch (e) { /* skip */ } }); } catch (e) { /* none ready */ }
+    return out;
+}
+const btnTitle = (h, rd) => (rd ? "✅ " : "") + (h.type === "tv" ? "📺 " : "🎬 ") + h.t.slice(0, 44) + (h.y ? " (" + h.y + ")" : "");
+async function listView(tok, st, kind) {
+    const rd = await readyMeta(st.hits.map(h => h.id));
+    const rows = [[{ text: "🎬 Movies" + (kind === "m" ? " ✓" : ""), callback_data: "gs:l:" + tok + ":m" }, { text: "📺 Series" + (kind === "t" ? " ✓" : ""), callback_data: "gs:l:" + tok + ":t" }]];
+    let n = 0;
+    st.hits.forEach((h, i) => {
+        if (kind && (h.type === "tv") !== (kind === "t")) { return; }
+        n++; rows.push([{ text: btnTitle(h, !!rd[h.id]), callback_data: "gs:p:" + tok + ":" + i }]);
+    });
+    if (kind) { rows.push([{ text: "🔁 Show all", callback_data: "gs:l:" + tok + ":a" }]); }
+    const text = "🔎 <b>" + esc(st.q) + "</b>\n" + (n ? "පහළින් ඔයාට ඕන එක තෝරන්න 👇 (✅ = Sinhala sub ready)" : "මේ වර්ගයේ results නෑ. \"Show all\" ඔබන්න.");
+    return { text, reply_markup: { inline_keyboard: rows }, disable_web_page_preview: true };
+}
+async function tvSeasons(imdb) {
+    const key = "tg:gs:tv:" + imdb;
+    if (hasRedis()) { try { const [c] = await redis([["GET", key]]); if (c) { return JSON.parse(c); } } catch (e) { /* fetch */ } }
+    try {
+        const R = require("./_ready.js");
+        const f = await R.tmdbRaw("/find/" + imdb + "?external_source=imdb_id");
+        const tv = (f.tv_results || [])[0]; if (!tv) { return null; }
+        const d = await R.tmdbRaw("/tv/" + tv.id);
+        const seasons = (d.seasons || []).filter(x => x.season_number > 0 && x.episode_count > 0).map(x => ({ n: x.season_number, c: x.episode_count }));
+        if (!seasons.length) { return null; }
+        const out = { seasons };
+        if (hasRedis()) { await redis([["SET", key, JSON.stringify(out), "EX", "86400"]]); }
+        return out;
+    } catch (e) { return null; }
+}
+async function sendCard(cq, hit, rm, sn, ep) {
+    const tv = hit.type === "tv";
+    const poster = (rm && rm.p) || hit.p;
+    const ofEp = tv && sn && ep ? "\n📺 Season " + sn + " · Episode " + ep : (tv ? "\n📺 TV series" : "\n🎥 Movie");
+    const epReady = rm && (!tv || !sn || !!(rm.eps || {})[sn + "x" + ep]);
+    const head = "🎬 <b>" + esc(hit.t) + (hit.y ? " (" + esc(hit.y) + ")" : "") + "</b>" + ofEp;
+    const caption = epReady ? head + "\n\n✅ Sinhala subtitle ready" : head + "\n\n⏳ තාම Ready list එකේ නෑ.\nSinSubz එකෙන් සිංහලට පරිවර්තනය කරගන්න පුළුවන් (විනාඩි කීපයක් යනවා).";
+    const markup = { inline_keyboard: [[epReady ? { text: "Download Sinhala sub", url: readyUrl(rm) } : { text: "Get Sinhala sub", url: pickUrl(hit, tv, sn, ep) }], [{ text: "IMDb", url: "https://www.imdb.com/title/" + hit.id + "/" }]] };
+    const base = { chat_id: cq.message.chat.id, parse_mode: "HTML", reply_to_message_id: cq.message.message_id, reply_markup: markup };
+    if (/^https:\/\//.test(poster || "")) { const r = await tg("sendPhoto", Object.assign({}, base, { photo: poster, caption })); if (r.ok) { return; } }
+    await tg("sendMessage", Object.assign({}, base, { text: caption }));
+}
+async function menuCallback(cq) {
+    const a = String(cq.data || "").split(":");               // gs : act : tok : ...
+    const act = a[1], tok = a[2];
+    if (!/^[a-z]$/.test(act || "") || !/^[0-9a-f]{8}$/.test(tok || "") || !cq.message || !hasRedis()) { await tg("answerCallbackQuery", { callback_query_id: cq.id }); return; }
+    const [raw] = await redis([["GET", "tg:gs:r:" + tok]]);
+    let st = null; try { st = raw ? JSON.parse(raw) : null; } catch (e) { st = null; }
+    if (!st) { await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "This menu has expired. Search again: /sub <name>", show_alert: true }); return; }
+    if (cq.from.id !== st.u) { await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "මේ menu එක වෙන කෙනෙක්ගේ search එකක්. ඔයාගේ එක හොයන්න: /sub <name>", show_alert: true }); return; }
+    await tg("answerCallbackQuery", { callback_query_id: cq.id });
+    const edit = async v => { await tg("editMessageText", Object.assign({ chat_id: cq.message.chat.id, message_id: cq.message.message_id, parse_mode: "HTML" }, v)); };
+    if (act === "l") { const k = a[3] === "m" ? "m" : a[3] === "t" ? "t" : ""; await edit(await listView(tok, st, k)); return; }
+    const hit = st.hits[Number(a[3])];
+    if (!hit) { return; }
+    const rd = await readyMeta([hit.id]), rm = rd[hit.id] || null;
+    const back = [{ text: "‹ Back", callback_data: "gs:l:" + tok + ":a" }];
+    if (act === "p") {
+        if (hit.type !== "tv") { await sendCard(cq, hit, rm, 0, 0); return; }
+        const sd = await tvSeasons(hit.id);
+        if (!sd) { await sendCard(cq, hit, rm, 0, 0); return; }                  // no season list: show the title card
+        const rows = []; let row = [];
+        sd.seasons.forEach(x => {
+            const have = rm ? Object.values(rm.eps || {}).filter(e => e.s === x.n).length : 0;
+            row.push({ text: "S" + x.n + (have ? " ✅" : ""), callback_data: "gs:n:" + tok + ":" + a[3] + ":" + x.n + ":0" });
+            if (row.length === 4) { rows.push(row); row = []; }
+        });
+        if (row.length) { rows.push(row); }
+        rows.push(back);
+        await edit({ text: "📺 <b>" + esc(hit.t) + (hit.y ? " (" + esc(hit.y) + ")" : "") + "</b>\nSeason එක තෝරන්න 👇", reply_markup: { inline_keyboard: rows }, disable_web_page_preview: true });
+        return;
+    }
+    if (act === "n") {
+        const sn = Number(a[4]) || 1, pg = Math.max(0, Number(a[5]) || 0), PER = 30;
+        const sd = await tvSeasons(hit.id), cnt = ((sd && sd.seasons.find(x => x.n === sn)) || {}).c || 0;
+        if (!cnt) { await sendCard(cq, hit, rm, 0, 0); return; }
+        const rows = []; let row = [];
+        for (let e = pg * PER + 1; e <= Math.min(cnt, (pg + 1) * PER); e++) {
+            row.push({ text: "E" + e + (rm && (rm.eps || {})[sn + "x" + e] ? " ✅" : ""), callback_data: "gs:e:" + tok + ":" + a[3] + ":" + sn + ":" + e });
+            if (row.length === 5) { rows.push(row); row = []; }
+        }
+        if (row.length) { rows.push(row); }
+        const nav = [];
+        if (pg > 0) { nav.push({ text: "‹ Prev", callback_data: "gs:n:" + tok + ":" + a[3] + ":" + sn + ":" + (pg - 1) }); }
+        if ((pg + 1) * PER < cnt) { nav.push({ text: "Next ›", callback_data: "gs:n:" + tok + ":" + a[3] + ":" + sn + ":" + (pg + 1) }); }
+        if (nav.length) { rows.push(nav); }
+        rows.push([{ text: "‹ Seasons", callback_data: "gs:p:" + tok + ":" + a[3] }]);
+        await edit({ text: "📺 <b>" + esc(hit.t) + "</b> · Season " + sn + "\nEpisode එක තෝරන්න 👇 (✅ = ready)", reply_markup: { inline_keyboard: rows }, disable_web_page_preview: true });
+        return;
+    }
+    if (act === "e") { await sendCard(cq, hit, rm, Number(a[4]) || 1, Number(a[5]) || 1); }
 }
 
 let groupNumericId = null;
@@ -223,6 +310,14 @@ async function hook(req, res) {
             await tg("restrictChatMember", { chat_id: cq.message.chat.id, user_id: want, permissions: FULL });
             await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "✅ Done! You can chat now." });
             await tg("deleteMessage", { chat_id: cq.message.chat.id, message_id: cq.message.message_id });
+            return res.status(200).json({ ok: true });
+        }
+
+        // 1b) the search menu buttons (results -> season -> episode)
+        if (cq && /^gs:/.test(String(cq.data || "")) && group && cq.message && cq.message.chat) {
+            if (groupNumericId === null) { const g = await tg("getChat", { chat_id: group }); groupNumericId = g.ok ? String(g.result.id) : ""; }
+            if (groupNumericId && String(cq.message.chat.id) === groupNumericId) { await menuCallback(cq).catch(() => {}); }
+            else { await tg("answerCallbackQuery", { callback_query_id: cq.id }); }
             return res.status(200).json({ ok: true });
         }
 
