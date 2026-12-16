@@ -7123,3 +7123,14 @@ window.__sinsubzPremiumInfo = async function (mode) {
         open(false);
     });
 })();
+
+/* "Search" tab on the film / TV pages links to /#search: scroll there (the browser does) and put the cursor in the search box */
+(function () {
+    try {
+        if (location.hash !== "#search") { return; }
+        setTimeout(function () {
+            var i = document.getElementById("searchInput");
+            if (i && i.focus) { i.focus({ preventScroll: true }); }
+        }, 500);
+    } catch (e) { /* the page still scrolls to the search section */ }
+})();
