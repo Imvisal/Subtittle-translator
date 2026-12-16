@@ -555,6 +555,15 @@ function call(method, url, { headers = {}, body } = {}) {
                 ok(last("answerCallbackQuery").body.show_alert === true && tgc.filter(x => x.meth === "sendPhoto" || x.meth === "sendMessage").length === nSend, "group search: another member cannot use this menu");
                 await cb("gs:p:" + tok + ":1");
                 ok(last("sendMessage") && /Get Sinhala sub/.test(JSON.stringify(last("sendMessage").body.reply_markup)) || /Get Sinhala sub/.test(JSON.stringify((last("sendPhoto") || {}).body)), "group search: a movie goes straight to its banner");
+                // a private chat with the bot: /start gives the app button, any name gives the same menu
+                await hook({ message: { message_id: 20, text: "/start", chat: { id: 900, type: "private" }, from: { id: 9, first_name: "P" } } });
+                ok(/web_app/.test(JSON.stringify(last("sendMessage").body.reply_markup)) && /sinsubs\.site\/tg/.test(JSON.stringify(last("sendMessage").body.reply_markup)), "bot chat: /start offers the Mini App button");
+                await hook({ message: { message_id: 21, text: "breaking bad", chat: { id: 900, type: "private" }, from: { id: 9, first_name: "P" } } });
+                const pk = last("sendMessage").body.reply_markup.inline_keyboard;
+                ok(last("sendMessage").body.chat_id === 900 && pk[0].length === 2 && pk.length === 3, "bot chat: a typed name gives the results menu");
+                const ptok = pk[1][0].callback_data.split(":")[2];
+                await hook({ callback_query: { id: "pq1", data: "gs:p:" + ptok + ":0", from: { id: 9 }, message: { message_id: 22, chat: { id: 900, type: "private" } } } });
+                ok(/S1/.test(JSON.stringify(last("editMessageText").body.reply_markup)), "bot chat: the menu buttons work in the private chat too");
                 global.fetch = pf;
                 Object.keys(env0).forEach(k => { const n = { b: "TG_BOT_TOKEN", g: "TG_GROUP_ID", c: "TG_FORCE_CHANNEL", o: "OMDB_API_KEY", t: "TMDB_API_KEY" }[k]; if (env0[k] === undefined) { delete process.env[n]; } else { process.env[n] = env0[k]; } });
             }

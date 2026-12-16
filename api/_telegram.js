@@ -168,10 +168,12 @@ async function groupSearch(m) {
     try {
         let text = String(m.text || m.caption || "").replace(/\s+/g, " ").trim();
         if (!text || text.length > 80 || /https?:|www\.|t\.me\//i.test(text)) { return; }
+        const priv = !!(m.chat && m.chat.type === "private");                 // a chat with the bot itself: whatever is typed is a search
         const cmd = text.match(/^\/(?:sub|search|find|s)(?:@\w+)?(?:\s+(.+))?$/i);
-        let q = text, forced = false;
+        let q = text, forced = priv;
+        if (priv && !cmd && text.charAt(0) === "/") { return; }
         if (cmd) { forced = true; q = (cmd[1] || "").trim(); if (!q) { await tg("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "🔎 Film / TV series / anime නමක් එක්ක: /sub Inception" }); return; } }
-        else if (text.charAt(0) === "/" || text.length < 3 || text.split(" ").length > 6 || !/[A-Za-z]{3}/.test(text)) { return; }
+        else if (!priv && (text.charAt(0) === "/" || text.length < 3 || text.split(" ").length > 6 || !/[A-Za-z]{3}/.test(text))) { return; }
         if (hasRedis()) { const [ok] = await redis([["SET", "tg:gs:" + m.from.id, "1", "EX", "8", "NX"]]); if (ok !== "OK") { return; } }
         const hits = await findTitle(q);
         if (!hits.length) { if (forced) { await tg("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "😕 \"" + q + "\" හොයාගන්න බැරි වුණා. නම හරියට ඉංග්‍රීසියෙන් ලියන්න.\n" + SITE }); } return; }
@@ -319,6 +321,10 @@ async function hook(req, res) {
         }
 
         // 1b) the search menu buttons (results -> season -> episode)
+        if (cq && /^gs:/.test(String(cq.data || "")) && cq.message && cq.message.chat && cq.message.chat.type === "private") {
+            await menuCallback(cq).catch(() => {});
+            return res.status(200).json({ ok: true });
+        }
         if (cq && /^gs:/.test(String(cq.data || "")) && group && cq.message && cq.message.chat) {
             if (groupNumericId === null) { const g = await tg("getChat", { chat_id: group }); groupNumericId = g.ok ? String(g.result.id) : ""; }
             if (groupNumericId && String(cq.message.chat.id) === groupNumericId) { await menuCallback(cq).catch(() => {}); }
@@ -354,6 +360,12 @@ async function hook(req, res) {
                     await tg("sendMessage", { chat_id: m.chat.id, text: "✅ Linked. The daily SinSubz summary will come to this chat." });
                 } else { await tg("sendMessage", { chat_id: m.chat.id, text: "That code is wrong or expired. Press \"Link my Telegram\" in the admin panel again." }); }
             }
+            else if (body.message && /^\/start(?:@\w+)?(?:\s|$)/i.test(String(m.text || ""))) {
+                await tg("sendMessage", { chat_id: m.chat.id, parse_mode: "HTML", disable_web_page_preview: true,
+                    text: "👋 <b>SinSubz</b>\nFilm / TV series නමක් ටයිප් කරන්න, ඒකට Sinhala subtitle එක හොයලා දෙන්නම්.\nඋදා: <code>Inception</code>\n\nReady subs ඔක්කොම බලන්න පහළ බොත්තම ඔබන්න 👇",
+                    reply_markup: { inline_keyboard: [[{ text: "📱 Open the SinSubz app", web_app: { url: SITE + "/tg" } }]] } });
+            }
+            else if (body.message) { await groupSearch(m); }
             return res.status(200).json({ ok: true });
         }
         if (!m || !m.from || !group || !channel || m.from.is_bot || m.sender_chat || m.new_chat_members || m.left_chat_member) { return res.status(200).json({ ok: true }); }
