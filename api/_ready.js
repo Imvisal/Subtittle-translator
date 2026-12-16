@@ -1060,6 +1060,39 @@ module.exports = async function ready(req, res) {
             return res.status(200).json({ ok: true });
         }
 
+        // Admin: read one ready subtitle as it is stored (to check it before replacing)
+        if (act === "aget" && req.method === "GET") {
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const p = q(req);
+            if (!imdbOk(p.id)) { return res.status(400).json({ error: "Bad id" }); }
+            const s = num(p.s), e = num(p.e);
+            const [packed, idx] = await redis([["GET", srtKey(p.id, s, e)], ["HGET", "rdy:idx", p.id]]);
+            if (!packed) { return res.status(404).json({ error: "Not found" }); }
+            const meta = parse(idx) || {};
+            const ep = (meta.eps || {})[s + "x" + e] || {};
+            res.setHeader("Cache-Control", "no-store");
+            return res.status(200).json({ ok: true, filename: String(ep.f || (p.id + ".Sinhala.SinSubz.srt")), srt: zlib.gunzipSync(Buffer.from(packed, "base64")).toString("utf8") });
+        }
+
+        // Admin: swap the subtitle of ONE existing film / episode for an uploaded file. Nothing else changes: no Telegram post, no counters, no e-mails, same place in the list.
+        if (act === "replace" && req.method === "POST") {
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const b = req.body && typeof req.body === "object" ? req.body : {};
+            if (!imdbOk(b.imdb)) { return res.status(400).json({ error: "Bad imdb id" }); }
+            const s = num(b.season), e = num(b.episode);
+            const srt = String(b.srt || "").replace(/^\uFEFF/, "");
+            if (srt.length < 50 || srt.length > MAX_SRT || srt.indexOf("-->") < 0) { return res.status(400).json({ error: "That does not look like a subtitle (.srt) file" }); }
+            const [raw] = await redis([["HGET", "rdy:idx", b.imdb]]);
+            const m = parse(raw);
+            const key = s + "x" + e;
+            if (!m || !m.eps || !m.eps[key]) { return res.status(404).json({ error: "That film / episode is not in the Ready list" }); }
+            m.eps[key].n = (srt.match(/-->/g) || []).length;
+            m.eps[key].rp = Date.now();
+            const packed = zlib.gzipSync(Buffer.from(srt, "utf8")).toString("base64");
+            await redis([["SET", srtKey(b.imdb, s, e), packed], ["HSET", "rdy:idx", b.imdb, JSON.stringify(m)]]);
+            return res.status(200).json({ ok: true, n: m.eps[key].n });
+        }
+
         if ((act === "put" || act === "del") && req.method === "POST") {
             if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
             const b = req.body && typeof req.body === "object" ? req.body : {};

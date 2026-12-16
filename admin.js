@@ -760,6 +760,7 @@
         if (name === "health") { loadSubdl(); }
         if (name === "auto") { loadQueue(); loadReady(); runnerStatus(); }
         if (name === "approve") { loadSuggested(); }
+        if (name === "rsubs") { loadRsubs(); }
     }
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) {
         b.addEventListener("click", function () { openTab(b.getAttribute("data-go")); });
@@ -1616,6 +1617,89 @@
             }
         }).catch(function () { /* ignore */ });
     }
+
+    // ---- Ready subs tab: search every ready film / episode, download or replace its subtitle ----
+    var rsItems = null, rsPick = null;
+    function rsRender() {
+        var host = $("rsList"); if (!host || !rsItems) { return; }
+        var qs = ($("rsQ").value || "").trim().toLowerCase(), kind = $("rsKind").value;
+        var list = rsItems.filter(function (it) {
+            if (kind && it.type !== kind && !(kind === "movie" && it.type !== "tv")) { return false; }
+            return !qs || (it.t + " " + (it.y || "") + " " + it.id).toLowerCase().indexOf(qs) >= 0;
+        });
+        host.textContent = "";
+        $("rsCount").textContent = list.length + " of " + rsItems.length + " titles";
+        if (!list.length) { host.appendChild(el("div", "muted", "No title matches.")); return; }
+        var LIM = 40;
+        list.slice(0, LIM).forEach(function (it) {
+            var box = el("div", "", ""); box.style.cssText = "border-top:1px solid var(--line);padding:8px 0";
+            var head = el("div", "row", ""); head.style.cssText = "justify-content:space-between;gap:10px;flex-wrap:wrap;cursor:pointer";
+            var t = el("div", "", "");
+            t.appendChild(el("b", "", it.t + (it.y ? " (" + it.y + ")" : "")));
+            t.appendChild(el("div", "muted", it.type === "tv" ? it.eps.length + " episode" + (it.eps.length === 1 ? "" : "s") : "Film"));
+            head.appendChild(t);
+            var arrow = el("span", "muted", it.eps.length === 1 && it.type !== "tv" ? "" : "Open"); head.appendChild(arrow);
+            box.appendChild(head);
+            var body = el("div", "", ""); body.style.cssText = "margin-top:8px"; body.hidden = true; box.appendChild(body);
+            function fill() {
+                body.textContent = "";
+                it.eps.forEach(function (ep) {
+                    var r = el("div", "row", ""); r.style.cssText = "justify-content:space-between;gap:8px;padding:6px 0;flex-wrap:wrap";
+                    var lab = el("div", "", ""); lab.appendChild(el("span", "", it.type === "tv" ? "S" + ep.s + "E" + ep.e : "Subtitle"));
+                    lab.appendChild(el("span", "muted", "  " + (ep.n || 0) + " lines"));
+                    r.appendChild(lab);
+                    var btns = el("div", "row", ""); btns.style.gap = "6px";
+                    var dl = el("button", "ghost", "Download"); dl.type = "button";
+                    var rp = el("button", "", "Replace"); rp.type = "button";
+                    var msg = el("span", "muted", ep.__ok ? " ✓ Replaced" : "");
+                    dl.addEventListener("click", function () {
+                        dl.disabled = true;
+                        fetch("/api/stats?ready=aget&id=" + it.id + "&s=" + (ep.s || 0) + "&e=" + (ep.e || 0), { headers: { "x-admin-key": KEY }, cache: "no-store" })
+                            .then(function (x) { return x.json(); }).then(function (d) {
+                                if (!d || !d.srt) { throw new Error((d && d.error) || "Could not read it"); }
+                                var a = document.createElement("a");
+                                a.href = URL.createObjectURL(new Blob(["﻿" + d.srt], { type: "application/x-subrip" }));
+                                a.download = d.filename || "subtitle.srt"; document.body.appendChild(a); a.click(); a.remove();
+                            }).catch(function (e) { window.alert(e.message); }).then(function () { dl.disabled = false; });
+                    });
+                    rp.addEventListener("click", function () { rsPick = { it: it, ep: ep, btn: rp, msg: msg, redraw: fill }; var f = $("rsFile"); f.value = ""; f.click(); });
+                    btns.appendChild(dl); btns.appendChild(rp); btns.appendChild(msg); r.appendChild(btns); body.appendChild(r);
+                });
+            }
+            fill();
+            head.addEventListener("click", function () { body.hidden = !body.hidden; arrow.textContent = body.hidden ? "Open" : "Close"; });
+            if (list.length === 1 || (it.type !== "tv" && qs)) { body.hidden = false; arrow.textContent = "Close"; }
+            host.appendChild(box);
+        });
+        if (list.length > LIM) { host.appendChild(el("div", "muted", "Showing the first " + LIM + ". Type more of the name to narrow it down.")); }
+    }
+    function loadRsubs() {
+        fetch("/api/stats?ready=list&_=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+            rsItems = (d.items || []).slice().sort(function (a, b) { return String(a.t).localeCompare(String(b.t)); });
+            rsRender();
+        }).catch(function () { var h = $("rsList"); if (h) { h.textContent = "Could not load the list."; } });
+    }
+    (function () {
+        var q = $("rsQ"), k = $("rsKind"), f = $("rsFile"); if (!q || !k || !f) { return; }
+        var tm = 0;
+        q.addEventListener("input", function () { clearTimeout(tm); tm = setTimeout(rsRender, 150); });
+        k.addEventListener("change", rsRender);
+        f.addEventListener("change", function () {
+            var pk = rsPick, file = f.files && f.files[0]; if (!pk || !file) { return; }
+            if (file.size > 650000) { window.alert("That file is too big for a subtitle."); return; }
+            var label = pk.it.t + (pk.it.type === "tv" ? " S" + pk.ep.s + "E" + pk.ep.e : "");
+            file.text().then(function (txt) {
+                if (txt.indexOf("-->") < 0) { throw new Error("That does not look like an .srt file."); }
+                var cues = (txt.match(/-->/g) || []).length;
+                if (!window.confirm("Replace the subtitle of " + label + " with " + file.name + " (" + cues + " lines)?")) { return null; }
+                pk.btn.disabled = true; pk.msg.textContent = " Replacing...";
+                return fetch("/api/stats?ready=replace", { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" },
+                    body: JSON.stringify({ imdb: pk.it.id, season: pk.ep.s || 0, episode: pk.ep.e || 0, srt: txt }) })
+                    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok || !d.ok) { throw new Error(d.error || "Failed (" + r.status + ")"); } return d; }); })
+                    .then(function (d) { pk.ep.n = d.n; pk.ep.__ok = 1; pk.redraw(); });
+            }).catch(function (e) { pk.btn.disabled = false; pk.msg.textContent = ""; window.alert(e.message); });
+        });
+    })();
 
     function loadLogs() {
         if (!KEY) { return; }

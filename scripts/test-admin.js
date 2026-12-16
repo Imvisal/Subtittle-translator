@@ -496,6 +496,21 @@ function call(method, url, { headers = {}, body } = {}) {
             ok((await call("GET", "/api/stats?ready=page&slug=nope")).code === 404, "unknown slug 404");
             const hs = await call("GET", "/api/stats?ready=has&ids=tt0944947,tt9999999,bad");
             ok(hs.code === 200 && hs.body.has["tt0944947"] === "/tv/game-of-thrones-sinhala-subtitles" && !hs.body.has["tt9999999"] && !("bad" in hs.body.has), "search box: which results are Ready (relative page address, unknown and bad ids left out)");
+            // admin: replace / read one ready subtitle
+            const rsrt = Array.from({ length: 5 }, (_, i) => (i + 1) + "\n00:00:0" + (i + 1) + ",000 --> 00:00:0" + (i + 1) + ",900\nඅලුත් පේළිය " + (i + 1) + "\n\n").join("");
+            const rep = b => call("POST", "/api/stats?ready=replace", { headers: b.headers || AK, body: b.body });
+            ok((await rep({ headers: { "x-admin-key": "wrong" }, body: { imdb: "tt0944947", season: 1, episode: 2, srt: rsrt } })).code === 401, "replace needs the admin key");
+            ok((await rep({ body: { imdb: "tt0944947", season: 1, episode: 2, srt: "hello" } })).code === 400, "replace refuses a file that is not an srt");
+            ok((await rep({ body: { imdb: "tt0944947", season: 7, episode: 7, srt: rsrt } })).code === 404, "replace only works on an existing episode");
+            const rr = await rep({ body: { imdb: "tt0944947", season: 1, episode: 2, srt: "\uFEFF" + rsrt } });
+            ok(rr.code === 200 && rr.body.n === 5, "replace swaps one episode");
+            const ag = await call("GET", "/api/stats?ready=aget&id=tt0944947&s=1&e=2", { headers: AK });
+            ok(ag.code === 200 && ag.body.srt.indexOf("අලුත් පේළිය 3") >= 0 && ag.body.srt.charCodeAt(0) !== 0xFEFF, "admin can read the replaced subtitle");
+            ok((await call("GET", "/api/stats?ready=aget&id=tt0944947&s=1&e=2")).code === 401, "admin read needs the key");
+            const ag1 = await call("GET", "/api/stats?ready=aget&id=tt0944947&s=1&e=1", { headers: AK });
+            ok(ag1.code === 200 && ag1.body.srt.indexOf("අලුත් පේළිය") < 0, "the other episode is untouched");
+            const rl2 = await call("GET", "/api/stats?ready=list");
+            ok(rl2.body.items[0].eps.length === 2 && rl2.body.items[0].eps[1].n === 5, "replace keeps the episode list and updates the line count");
             const sm = await call("GET", "/api/stats?ready=sitemap");
             ok(sm.code === 200 && /sinsubs.site\/tv\/game-of-thrones/.test(sm.body), "titles sitemap");
             ok((await call("POST", "/api/stats?ready=del", { headers: AK, body: { imdb: "tt0944947", season: 1, episode: 1 } })).code === 200, "ready delete one episode");
