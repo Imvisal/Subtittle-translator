@@ -4191,3 +4191,28 @@ html[data-theme="light"] select option, html[data-theme="light"] select optgroup
 .src-tag.src-os{background:rgba(251,191,36,.14);color:#fcd34d;border-color:rgba(251,191,36,.32)}
 .src-tag.src-jk{background:rgba(244,114,182,.14);color:#f9a8d4;border-color:rgba(244,114,182,.32)}
 .subtitle-result-info strong{display:block;line-height:1.35}
+
+/* Translate / Download buttons: a normal, tidy size (not full width), centred, calmer shadow */
+html #translateBtn,
+html #downloadBtn {
+    width: 280px;
+    max-width: 100%;
+    min-height: 48px;
+    padding: 0 20px;
+    margin: 20px auto 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.1px;
+    border-radius: 12px;
+    gap: 9px;
+}
+html #translateBtn { box-shadow: 0 6px 18px rgba(122, 109, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+html #downloadBtn { box-shadow: 0 6px 18px rgba(54, 224, 200, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+html #translateBtn:disabled { box-shadow: 0 4px 12px rgba(122, 109, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+html #downloadBtn:disabled { box-shadow: 0 4px 12px rgba(54, 224, 200, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+html #translateBtn i,
+html #downloadBtn i { font-size: 14px; }
+@media (max-width: 480px) {
+    html #translateBtn,
+    html #downloadBtn { width: 260px; min-height: 46px; font-size: 14.5px; }
+}
