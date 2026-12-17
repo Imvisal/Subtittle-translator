@@ -40,9 +40,7 @@ async function send(m, s, e, info, head) {
     const ids = String(process.env.TG_CHAT_ID || "").split(",").map(x => x.trim()).filter(Boolean);   // group and channel: TG_CHAT_ID=-100123...,@my_channel
     const row = [{ text: "Download Sinhala subtitle", url }];
     if (/^tt\d+$/.test(m.id) && m.id !== "tt0000000") { row.push({ text: "IMDb", url: "https://www.imdb.com/title/" + m.id + "/" }); }
-    const rows = [row];
-    if (/^https:\/\/t\.me\//.test(process.env.TG_MINIAPP_URL || "")) { rows.push([{ text: "📱 Open the SinSubz app", url: process.env.TG_MINIAPP_URL }]); }       // the Mini App (Ready subs list) in every post
-    const markup = { inline_keyboard: rows };
+    const markup = { inline_keyboard: [row] };
     const one = async id => {
         const common = { chat_id: id, parse_mode: "HTML" };
         if (/^https:\/\/image\.tmdb\.org\//.test(m.p || "")) {
@@ -243,7 +241,6 @@ async function sendCard(cq, hit, rm, sn, ep) {
     const head = "🎬 <b>" + esc(hit.t) + (hit.y ? " (" + esc(hit.y) + ")" : "") + "</b>" + ofEp;
     const caption = epReady ? head + "\n\n✅ Sinhala subtitle ready" : head + "\n\n⏳ තාම Ready list එකේ නෑ.\nSinSubz එකෙන් සිංහලට පරිවර්තනය කරගන්න පුළුවන් (විනාඩි කීපයක් යනවා).";
     const markup = { inline_keyboard: [[epReady ? { text: "Download Sinhala sub", url: readyUrl(rm) } : { text: "Get Sinhala sub", url: pickUrl(hit, tv, sn, ep) }], [{ text: "IMDb", url: "https://www.imdb.com/title/" + hit.id + "/" }]] };
-    if (/^https:\/\/t\.me\//.test(process.env.TG_MINIAPP_URL || "")) { markup.inline_keyboard.push([{ text: "📱 Open the SinSubz app", url: process.env.TG_MINIAPP_URL }]); }
     const base = { chat_id: cq.message.chat.id, parse_mode: "HTML", reply_to_message_id: cq.message.message_id, reply_markup: markup };
     if (/^https:\/\//.test(poster || "")) { const r = await tg("sendPhoto", Object.assign({}, base, { photo: poster, caption })); if (r.ok) { return; } }
     await tg("sendMessage", Object.assign({}, base, { text: caption }));
