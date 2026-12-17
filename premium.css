@@ -75,6 +75,11 @@ html[data-theme="light"] .pm-page { --pm-bg:#f6f5ff; --pm-card:#ffffff; --pm-car
 .pm-pay-go:disabled { opacity: .7; cursor: wait; }
 .pm-pay-chips { display: flex; justify-content: center; gap: 8px; margin: 14px 0 8px; flex-wrap: wrap; }
 .pm-chip { font-size: 12px; font-weight: 800; letter-spacing: .3px; padding: 5px 12px; border-radius: 8px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
+.pm-chip-ic { padding: 4px 10px; line-height: 1; background: #fff; border-color: rgba(255,255,255,.9); }
+.pm-chip-ic i { font-size: 26px; }
+.pm-chip-ic .fa-cc-visa { color: #1a1f71; }
+.pm-chip-ic .fa-cc-mastercard { color: #eb001b; }
+.pm-chip-ic .fa-cc-paypal { color: #00457c; }
 .pm-pay-note { display: block; text-align: center; opacity: .65; font-size: 12px; }
 
 /* payment method chooser */

@@ -426,7 +426,10 @@
             c.appendChild(go); c.appendChild(msg);
         }
         var chips = cls("div", "pm-pay-chips");
-        ["VISA", "Mastercard", "PayPal"].forEach(function (t) { chips.appendChild(cls("span", "pm-chip", t)); });
+        [["fa-cc-visa", "Visa", "#1a1f71"], ["fa-cc-mastercard", "Mastercard", "#eb001b"], ["fa-cc-paypal", "PayPal", "#00457c"]].forEach(function (t) {
+            var chip = cls("span", "pm-chip pm-chip-ic"); chip.title = t[1]; chip.setAttribute("aria-label", t[1]);
+            var i = document.createElement("i"); i.className = "fa-brands " + t[0]; chip.appendChild(i); chips.appendChild(chip);
+        });
         c.appendChild(chips);
         c.appendChild(cls("small", "pm-pay-note", "You pay on PayPal's own secure page. We never see your card details."));
         return c;
