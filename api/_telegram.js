@@ -168,6 +168,11 @@ async function groupSearch(m) {
     try {
         let text = String(m.text || m.caption || "").replace(/\s+/g, " ").trim();
         if (!text || text.length > 80 || /https?:|www\.|t\.me\//i.test(text)) { return; }
+        if (/^\/app(?:@\w+)?$/i.test(text) && /^https:\/\/t\.me\//.test(process.env.TG_MINIAPP_URL || "")) {       // /app: the Mini App button (admins can pin this message in the group)
+            if (hasRedis()) { const [ok] = await redis([["SET", "tg:app:" + m.chat.id, "1", "EX", "20", "NX"]]); if (ok !== "OK") { return; } }
+            await tg("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "📱 <b>SinSubz app</b>\nReady Sinhala subtitles: search, films and TV series.", parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "Open", url: process.env.TG_MINIAPP_URL }]] } });
+            return;
+        }
         const priv = !!(m.chat && m.chat.type === "private");                 // a chat with the bot itself: whatever is typed is a search
         const cmd = text.match(/^\/(?:sub|search|find|s)(?:@\w+)?(?:\s+(.+))?$/i);
         let q = text, forced = priv;
