@@ -414,6 +414,21 @@ async function hook(req, res) {
         if (groupNumericId === null) { const g = await tg("getChat", { chat_id: group }); groupNumericId = g.ok ? String(g.result.id) : ""; }
         if (!groupNumericId || String(m.chat.id) !== groupNumericId) { return res.status(200).json({ ok: true }); }       // another chat: leave alone
 
+        // admin tool: reply "/unmute" to the bot's welcome message (or to the person's message) to lift the old mute
+        if (body.message && /^\/unmute(?:@\w+)?\s*$/i.test(String(m.text || "")) && m.reply_to_message) {
+            const am = await tg("getChatMember", { chat_id: group, user_id: m.from.id });
+            if (am.ok && /^(creator|administrator)$/.test(am.result.status)) {
+                const rp = m.reply_to_message;
+                const ent = (rp.entities || []).find(x => x.type === "text_link" && /^tg:\/\/user\?id=\d+$/.test(String(x.url || ""))) || (rp.entities || []).find(x => x.type === "text_mention" && x.user);
+                const target = ent ? (ent.user ? ent.user.id : Number(String(ent.url).split("=")[1])) : (rp.from && !rp.from.is_bot ? rp.from.id : 0);
+                if (target) {
+                    const tm = await tg("getChatMember", { chat_id: m.chat.id, user_id: target });
+                    if (tm.ok && tm.result.status === "restricted") { await tg("restrictChatMember", { chat_id: m.chat.id, user_id: target, permissions: FULL }); }
+                    await tg("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "✅ Unmuted." });
+                }
+            }
+            return res.status(200).json({ ok: true });
+        }
         const uid = m.from.id;
         if (hasRedis()) { const [seen] = await redis([["GET", "tg:in:" + uid]]); if (seen) { if (body.message) { await groupSearch(m); } return res.status(200).json({ ok: true }); } }
         const gm = await tg("getChatMember", { chat_id: group, user_id: uid });

@@ -522,7 +522,7 @@ function call(method, url, { headers = {}, body } = {}) {
                     if (u.indexOf("api.telegram.org") >= 0) {
                         const meth = u.split("/").pop(), body = o && o.body ? JSON.parse(o.body) : {};
                         tgc.push({ meth, body });
-                        const r = meth === "getChat" ? { ok: true, result: { id: -100 } } : meth === "getChatMember" ? { ok: true, result: { status: body.user_id === 50 && body.chat_id === "@chan" ? "left" : "member" } } : { ok: true, result: {} };
+                        const r = meth === "getChat" ? { ok: true, result: { id: -100 } } : meth === "getChatMember" ? { ok: true, result: { status: body.user_id === 50 && body.chat_id === "@chan" ? "left" : body.user_id === 7 ? "administrator" : body.user_id === 51 && body.chat_id === -100 ? "restricted" : "member" } } : { ok: true, result: {} };
                         return { ok: true, json: async () => r };
                     }
                     if (u.indexOf("omdbapi.com") >= 0) { return { ok: true, json: async () => ({ Response: "True", Search: [{ Title: "Breaking Bad", Year: "2008", imdbID: "tt0903747", Type: "series", Poster: "https://x.example/p.jpg" }, { Title: "Breaking Bad Movie", Year: "2019", imdbID: "tt9999991", Type: "movie", Poster: "N/A" }] }) }; }
@@ -578,6 +578,13 @@ function call(method, url, { headers = {}, body } = {}) {
                 const wmsg = after.filter(x => x.meth === "sendMessage").pop();
                 ok(after.some(x => x.meth === "deleteMessage") && wmsg && /I have joined/.test(JSON.stringify(wmsg.body.reply_markup)) && /Join the channel/.test(JSON.stringify(wmsg.body.reply_markup)) && !after.some(x => x.meth === "sendPhoto"), "group: a member who has not joined the channel gets the message deleted + the join / I have joined prompt (no search)");
                 ok(!after.some(x => x.meth === "restrictChatMember"), "group: nobody is muted any more");
+                // /unmute: only a group admin, replying to the bot's welcome message (user link inside)
+                const unm = (uid) => hook({ message: { message_id: 60, text: "/unmute", chat: { id: -100, type: "supergroup" }, from: { id: uid, first_name: "X" }, reply_to_message: { message_id: 59, from: { id: 1, is_bot: true }, entities: [{ type: "text_link", offset: 10, length: 5, url: "tg://user?id=51" }] } } });
+                const n1 = tgc.length; await unm(8);
+                ok(!tgc.slice(n1).some(x => x.meth === "restrictChatMember"), "/unmute does nothing for a normal member");
+                const n2 = tgc.length; await unm(7);
+                const rc = tgc.slice(n2).find(x => x.meth === "restrictChatMember");
+                ok(rc && rc.body.user_id === 51 && rc.body.permissions.can_send_messages === true, "/unmute by an admin lifts the mute of the person named in the welcome message");
                 global.fetch = pf;
                 Object.keys(env0).forEach(k => { const n = { b: "TG_BOT_TOKEN", g: "TG_GROUP_ID", c: "TG_FORCE_CHANNEL", o: "OMDB_API_KEY", t: "TMDB_API_KEY" }[k]; if (env0[k] === undefined) { delete process.env[n]; } else { process.env[n] = env0[k]; } });
             }
