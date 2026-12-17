@@ -349,7 +349,8 @@ async function hook(req, res) {
             if (cq.from.id !== want) { await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "This button is for the new member." }); return res.status(200).json({ ok: true }); }
             const ok = await inChannel(want);
             if (ok === false) { await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "Join the channel first, then press this button.", show_alert: true }); return res.status(200).json({ ok: true }); }
-            await tg("restrictChatMember", { chat_id: cq.message.chat.id, user_id: want, permissions: FULL });
+            const gmem = await tg("getChatMember", { chat_id: cq.message.chat.id, user_id: want });
+            if (gmem.ok && gmem.result.status === "restricted") { await tg("restrictChatMember", { chat_id: cq.message.chat.id, user_id: want, permissions: FULL }); }       // only people muted by the older rule need this
             await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "✅ Done! You can chat now." });
             await tg("deleteMessage", { chat_id: cq.message.chat.id, message_id: cq.message.message_id });
             return res.status(200).json({ ok: true });
@@ -374,7 +375,6 @@ async function hook(req, res) {
                 for (const u of m.new_chat_members) {
                     if (u.is_bot) { continue; }
                     if ((await inChannel(u.id)) !== false) { continue; }
-                    await tg("restrictChatMember", { chat_id: m.chat.id, user_id: u.id, permissions: { can_send_messages: false } });
                     const name = esc([u.first_name, u.last_name].filter(Boolean).join(" ") || "friend");
                     const rows = [];
                     if (link) { rows.push([{ text: "📢 Join the channel", url: link }]); }
@@ -428,15 +428,16 @@ async function hook(req, res) {
         }
         await tg("deleteMessage", { chat_id: m.chat.id, message_id: m.message_id });
         let warn = true;
-        if (hasRedis()) { const [ok] = await redis([["SET", "tg:w:" + uid, "1", "EX", "300", "NX"]]); warn = ok === "OK"; }       // one reminder per 5 minutes
+        if (hasRedis()) { const [ok] = await redis([["SET", "tg:w:" + uid, "1", "EX", "20", "NX"]]); warn = ok === "OK"; }       // a reminder at most every 20 seconds per person
         if (warn) {
             const link = /^@/.test(channel) ? "https://t.me/" + channel.slice(1) : "";
             const name = esc([m.from.first_name, m.from.last_name].filter(Boolean).join(" ") || "friend");
             await tg("sendMessage", Object.assign({
                 chat_id: m.chat.id,
-                text: "👋 <a href=\"tg://user?id=" + uid + "\">" + name + "</a>, ඔයාගේ message එක අයින් කළා.\nමේ group එකේ chat කරන්න කලින් අපේ channel එකට join වෙන්න, ඊට පස්සේ ආයෙත් message එක යවන්න. 🙏",
-                parse_mode: "HTML"
-            }, link ? { reply_markup: { inline_keyboard: [[{ text: "📢 Join the channel", url: link }]] } } : {}));
+                text: "👋 <a href=\"tg://user?id=" + uid + "\">" + name + "</a>, ඔයාගේ message එක අයින් කළා.\nමේ group එකේ chat කරන්න සහ bot එක පාවිච්චි කරන්න කලින් අපේ channel එකට join වෙන්න, ඊට පස්සේ පහළ \"I have joined\" ඔබන්න. 🙏",
+                parse_mode: "HTML",
+                reply_markup: { inline_keyboard: (link ? [[{ text: "📢 Join the channel", url: link }]] : []).concat([[{ text: "✅ I have joined", callback_data: "chk:" + uid }]]) }
+            }, {}));
         }
         return res.status(200).json({ ok: true });
     } catch (e) { return res.status(200).json({ ok: true }); }
