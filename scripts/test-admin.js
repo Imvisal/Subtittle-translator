@@ -564,6 +564,13 @@ function call(method, url, { headers = {}, body } = {}) {
                 const ptok = pk[1][0].callback_data.split(":")[2];
                 await hook({ callback_query: { id: "pq1", data: "gs:p:" + ptok + ":0", from: { id: 9 }, message: { message_id: 22, chat: { id: 900, type: "private" } } } });
                 ok(/S1/.test(JSON.stringify(last("editMessageText").body.reply_markup)), "bot chat: the menu buttons work in the private chat too");
+                // /users: only the linked admin chat; counts the people who used the bot
+                await hook({ message: { message_id: 30, text: "/users", chat: { id: 900, type: "private" }, from: { id: 9, first_name: "P" } } });
+                ok(/site owner/.test(last("sendMessage").body.text), "/users is refused for anybody but the linked admin chat");
+                db.kv["tg:admin"] = "900";
+                await hook({ message: { message_id: 31, text: "/users", chat: { id: 900, type: "private" }, from: { id: 9, first_name: "P" } } });
+                const ur = last("sendMessage").body.text;
+                ok(/Total: <b>2<\/b>/.test(ur) && /bot chat 1/.test(ur) && /group 1/.test(ur) && /Searches today: 2/.test(ur) && /Top searchers/.test(ur), "/users shows total (bot chat + group), searches and top searchers");
                 global.fetch = pf;
                 Object.keys(env0).forEach(k => { const n = { b: "TG_BOT_TOKEN", g: "TG_GROUP_ID", c: "TG_FORCE_CHANNEL", o: "OMDB_API_KEY", t: "TMDB_API_KEY" }[k]; if (env0[k] === undefined) { delete process.env[n]; } else { process.env[n] = env0[k]; } });
             }

@@ -175,6 +175,7 @@ async function groupSearch(m) {
         if (cmd) { forced = true; q = (cmd[1] || "").trim(); if (!q) { await tg("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "🔎 Film / TV series / anime නමක් එක්ක: /sub Inception" }); return; } }
         else if (!priv && (text.charAt(0) === "/" || text.length < 3 || text.split(" ").length > 6 || !/[A-Za-z]{3}/.test(text))) { return; }
         if (hasRedis()) { const [ok] = await redis([["SET", "tg:gs:" + m.from.id, "1", "EX", "8", "NX"]]); if (ok !== "OK") { return; } }
+        await trackUser(m, priv ? "p" : "g", true);
         const hits = await findTitle(q);
         if (!hits.length) { if (forced) { await tg("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "😕 \"" + q + "\" හොයාගන්න බැරි වුණා. නම හරියට ඉංග්‍රීසියෙන් ලියන්න.\n" + SITE }); } return; }
         const hit = hits[0];
@@ -295,6 +296,35 @@ async function menuCallback(cq) {
     if (act === "e") { await sendCard(cq, hit, rm, Number(a[4]) || 1, Number(a[5]) || 1); }
 }
 
+
+// ---- bot users: who used the bot (private chat or group search). Counted from the day this was added; Telegram gives no history. ----
+const lkDay = t => new Date((t || Date.now()) + 5.5 * 3600e3).toISOString().slice(0, 10);       // Sri Lanka day
+async function trackUser(m, src, searched) {
+    if (!hasRedis() || !m || !m.from || m.from.is_bot) { return; }
+    try {
+        const uid = String(m.from.id), now = Date.now(), day = lkDay(now);
+        const name = ([m.from.first_name, m.from.last_name].filter(Boolean).join(" ") + (m.from.username ? " @" + m.from.username : "")).trim().slice(0, 60) || uid;
+        const [isNew] = await redis([["SADD", "tg:u:all", uid]]);
+        const cmds = [["SADD", src === "p" ? "tg:u:priv" : "tg:u:grp", uid], ["SADD", "tg:u:d:" + day, uid], ["EXPIRE", "tg:u:d:" + day, 45 * 86400], ["HSET", "tg:u:name", uid, name], ["HSET", "tg:u:last", uid, String(now)]];
+        if (Number(isNew) === 1) { cmds.push(["HSET", "tg:u:first", uid, String(now)], ["INCR", "tg:u:new:" + day], ["EXPIRE", "tg:u:new:" + day, 45 * 86400]); }
+        if (searched) { cmds.push(["INCR", "tg:u:s:" + day], ["EXPIRE", "tg:u:s:" + day, 45 * 86400], ["ZINCRBY", "tg:u:top", 1, uid]); }
+        await redis(cmds);
+    } catch (e) { /* counting must never break the bot */ }
+}
+async function usersReport() {
+    const day = lkDay(), days = Array.from({ length: 30 }, (_, i) => lkDay(Date.now() - i * 86400e3));
+    const r = await redis([["SCARD", "tg:u:all"], ["SCARD", "tg:u:priv"], ["SCARD", "tg:u:grp"], ["GET", "tg:u:new:" + day], ["GET", "tg:u:s:" + day],
+        ["ZREVRANGE", "tg:u:top", 0, 4, "WITHSCORES"], ...days.map(d => ["SMEMBERS", "tg:u:d:" + d])]);
+    const sets = r.slice(6).map(x => new Set(x || []));
+    const union = n => { const u = new Set(); sets.slice(0, n).forEach(x => x.forEach(v => u.add(v))); return u.size; };
+    const top = r[5] || [], names = top.length ? (await redis([["HMGET", "tg:u:name", ...top.filter((_, i) => i % 2 === 0)]]))[0] || [] : [];
+    const lines = [];
+    for (let i = 0; i < top.length; i += 2) { lines.push((i / 2 + 1) + ". " + esc(names[i / 2] || top[i]) + " (" + top[i + 1] + ")"); }
+    return "📊 <b>SinSubz bot users</b>\n\n👥 Total: <b>" + (r[0] || 0) + "</b>  (bot chat " + (r[1] || 0) + " · group " + (r[2] || 0) + ")\n🆕 New today: " + (r[3] || 0)
+        + "\n🟢 Active today: " + sets[0].size + " · 7 days: " + union(7) + " · 30 days: " + union(30) + "\n🔎 Searches today: " + (r[4] || 0)
+        + (lines.length ? "\n\n🏆 Top searchers\n" + lines.join("\n") : "") + "\n\n<i>Counted since this feature was added.</i>";
+}
+
 let groupNumericId = null;
 async function hook(req, res) {
     try {
@@ -360,7 +390,13 @@ async function hook(req, res) {
                     await tg("sendMessage", { chat_id: m.chat.id, text: "✅ Linked. The daily SinSubz summary will come to this chat." });
                 } else { await tg("sendMessage", { chat_id: m.chat.id, text: "That code is wrong or expired. Press \"Link my Telegram\" in the admin panel again." }); }
             }
+            else if (body.message && /^\/users(?:@\w+)?\s*$/i.test(String(m.text || ""))) {
+                const [adm] = await redis([["GET", "tg:admin"]]);
+                if (adm && String(adm) === String(m.chat.id)) { await tg("sendMessage", { chat_id: m.chat.id, parse_mode: "HTML", text: await usersReport() }); }
+                else { await tg("sendMessage", { chat_id: m.chat.id, text: "This command is for the site owner. Link your Telegram first: Admin panel, Link my Telegram." }); }
+            }
             else if (body.message && /^\/start(?:@\w+)?(?:\s|$)/i.test(String(m.text || ""))) {
+                await trackUser(m, "p", false);
                 await tg("sendMessage", { chat_id: m.chat.id, parse_mode: "HTML", disable_web_page_preview: true,
                     text: "👋 <b>SinSubz</b>\nFilm / TV series නමක් ටයිප් කරන්න, ඒකට Sinhala subtitle එක හොයලා දෙන්නම්.\nඋදා: <code>Inception</code>\n\nReady subs ඔක්කොම බලන්න පහළ බොත්තම ඔබන්න 👇",
                     reply_markup: { inline_keyboard: [[{ text: "📱 Open the SinSubz app", web_app: { url: SITE + "/tg" } }]] } });
