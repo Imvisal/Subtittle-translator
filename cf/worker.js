@@ -90,9 +90,9 @@ export default {
             try { hit = await cache.match(key); } catch (e) { /* no cache here (workers.dev): go on without it */ }
             const keep = async r => {
                 try {
-                    if (r.status !== 200) { return; }
+                    if (r.status !== 200 || r.headers.get("x-partial")) { return; }
                     const txt = await r.clone().text();
-                    await cache.put(key, new Response(txt, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", "x-sub-at": String(Date.now()) } }));
+                    await cache.put(key, new Response(txt, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=86400", "x-sub-at": String(Date.now()) } }));
                 } catch (e) { /* not cached: the next visitor just asks again */ }
             };
             if (hit) {

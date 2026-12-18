@@ -31,6 +31,25 @@ copy(root, out);
 
 try { cp.execFileSync("node", [path.join(__dirname, "minify.js"), out], { stdio: "inherit" }); } catch (e) { console.log("minify skipped: " + e.message); }
 
+// ---- one address per page: Cloudflare answers /about.html with a redirect to /about, so every address we declare to search engines
+// (canonical, og:url, JSON-LD, sitemap, links between pages) must already be the extensionless one, or Google sees only redirects
+const pageNames = fs.readdirSync(out).filter(f => /\.html$/.test(f) && !/^google/.test(f)).map(f => f.slice(0, -5));
+const nameRe = pageNames.map(n => n.replace(/[^a-z0-9-]/gi, "\\$&")).join("|");
+const absRe = new RegExp("(https://sinsubs\\.site/)(" + nameRe + ")\\.html(?![a-z0-9-])", "gi");
+const relRe = new RegExp("(href=[\"'])/?(" + nameRe + ")\\.html(?=[\"'?#])", "gi");
+const clean = (txt, isXml) => {
+    let t = txt.replace(absRe, (m, host, n) => host + (n === "index" ? "" : n));
+    if (!isXml) { t = t.replace(relRe, (m, a, n) => a + (n === "index" ? "/" : "/" + n)); }
+    return t;
+};
+let cleaned = 0;
+fs.readdirSync(out).forEach(f => {
+    if (!/\.(html|xml)$/.test(f) || /^google/.test(f)) { return; }
+    const fp = path.join(out, f), a = fs.readFileSync(fp, "utf8"), b = clean(a, /\.xml$/.test(f));
+    if (a !== b) { fs.writeFileSync(fp, b); cleaned++; }
+});
+console.log("build-cf: extensionless addresses written in " + cleaned + " files");
+
 // ---- _headers
 const KEEP_AD = /ad-box/;
 const global = (cfg.headers || []).find(h => /\(\?!ad-box/.test(h.source));
