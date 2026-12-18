@@ -539,7 +539,9 @@ function pageHtml(d) {
     const isTv = d.type === "tv";
     const readyCount = Object.values(d.seasons).reduce((a, l) => a + l.filter(e => e.ready).length, 0);
     const name = d.title + (d.year ? " (" + d.year + ")" : "");
-    const ttl = name + " Sinhala Subtitles | සිංහල උපසිරැසි" + (isTv ? " (all episodes)" : "") + " | SinSubz";
+    let ttl = name + " Sinhala Subtitles | SinSubz";   // search engines want a title of up to about 60 characters
+    if (ttl.length > 62) { ttl = d.title + " Sinhala Subtitles"; }
+    if (ttl.length > 62) { ttl = d.title.slice(0, 40).replace(/\s+\S*$/, "") + " Sinhala Subtitles"; }
     const desc = (isTv
         ? "Download " + d.title + " Sinhala subtitles for " + readyCount + " episode" + (readyCount === 1 ? "" : "s") + ". "
         : "Download " + d.title + " Sinhala subtitles. ") + "Free Sinhala sub (සිංහල උපසිරැසි) .srt files in natural spoken Sinhala from SinSubz." + (d.overview ? " " + d.overview : "");
