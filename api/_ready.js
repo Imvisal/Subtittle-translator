@@ -542,7 +542,9 @@ function pageHtml(d) {
     const ttl = name + " Sinhala Subtitles | සිංහල උපසිරැසි" + (isTv ? " (all episodes)" : "") + " | SinSubz";
     const desc = (isTv
         ? "Download " + d.title + " Sinhala subtitles for " + readyCount + " episode" + (readyCount === 1 ? "" : "s") + ". "
-        : "Download " + d.title + " Sinhala subtitles. ") + "Free Sinhala sub (සිංහල උපසිරැසි) .srt files in natural spoken Sinhala from SinSubz." + (d.overview ? " " + d.overview.slice(0, 120) : "");
+        : "Download " + d.title + " Sinhala subtitles. ") + "Free Sinhala sub (සිංහල උපසිරැසි) .srt files in natural spoken Sinhala from SinSubz." + (d.overview ? " " + d.overview : "");
+    // search engines want a description of about 70-160 characters: cut at a word end, never mid-word
+    const descShort = (t => { t = String(t).replace(/\s+/g, " ").trim(); if (t.length <= 158) { return t; } const c = t.slice(0, 155); const i = c.lastIndexOf(" "); return (i > 100 ? c.slice(0, i) : c).replace(/[\s,.;:\-]+$/, "") + "..."; })(desc);
     const faq = [
         ["How do I download " + d.title + " Sinhala subtitles?",
             "Open this page, " + (isTv ? "pick the season and episode, " : "") + "press Download and choose the video version you have. You get a .srt Sinhala subtitle file for free.",
@@ -593,9 +595,9 @@ function pageHtml(d) {
         '<p style="clear:both">Free ' + esc(d.title) + " Sinhala subtitle (.srt) in natural spoken Sinhala, made by SinSubz.</p></article>" + (!isTv ? '<p><a href="/api/stats?ready=get&amp;id=' + esc(d.id) + '&amp;s=0&amp;e=0">Download ' + esc(d.title) + " Sinhala subtitle (.srt)</a></p>" : "") + (!isTv ? "" : Object.keys(d.seasons).map(n => "<h3>Season " + esc(n) + "</h3><ul>" + d.seasons[n].filter(e => e.ready).map(e =>
         '<li><a href="/api/stats?ready=get&amp;id=' + esc(d.id) + "&amp;s=" + esc(n) + "&amp;e=" + esc(e.e) + '">S' + String(n).padStart(2, "0") + "E" + String(e.e).padStart(2, "0") + (e.name ? " " + esc(e.name) : "") + " Sinhala subtitle (.srt)</a></li>").join("") + "</ul>").join(""));
     return '<!DOCTYPE html>\n<html lang="en" data-theme="dark"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">' +
-        "<title>" + esc(ttl) + '</title><meta name="description" content="' + esc(desc) + '"><meta name="theme-color" content="#07080d">' +
+        "<title>" + esc(ttl) + '</title><meta name="description" content="' + esc(descShort) + '"><meta name="theme-color" content="#07080d">' +
         '<link rel="canonical" href="' + esc(d.url) + '"><meta property="og:type" content="website"><meta property="og:site_name" content="SinSubz">' +
-        '<meta property="og:title" content="' + esc(ttl) + '"><meta property="og:description" content="' + esc(desc) + '"><meta property="og:url" content="' + esc(d.url) + '">' +
+        '<meta property="og:title" content="' + esc(ttl) + '"><meta property="og:description" content="' + esc(descShort) + '"><meta property="og:url" content="' + esc(d.url) + '">' +
         '<meta property="og:image" content="' + esc(d.poster || SITE + "/og-image.png") + '"><meta name="twitter:card" content="summary_large_image">' +
         '<link rel="icon" href="/favicon.ico?v=1133" sizes="48x48"><link rel="icon" href="/favicon.svg?v=1133" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1133">' +
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
