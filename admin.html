@@ -137,6 +137,13 @@
 
         <div class="tabpane" data-tab="overview">
         <div class="grid" id="today"></div>
+        <div class="card" id="visCard">
+            <h2>Website visitors <span class="muted" id="visNote"></span></h2>
+            <div class="grid" id="visToday"></div>
+            <div class="chart" id="chartV"></div>
+            <p class="muted" style="margin:10px 0 0" id="visCountries"></p>
+            <p class="muted" style="margin:4px 0 0" id="visPages"></p>
+        </div>
         <h2>All time</h2>
         <div class="grid" id="totals"></div>
 
@@ -540,7 +547,7 @@
     </div>
 </main>
 <script src="subtitle-cleanup.js"></script>
-<script src="admin.js?v=26"></script>
+<script src="admin.js?v=27"></script>
 <script>
 (function () {
     // a second horizontal scrollbar ABOVE each wide table, kept in sync with the one below

@@ -606,7 +606,7 @@ function pageHtml(d) {
         '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">' +
         '<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/title.css?v=8"><link rel="stylesheet" href="/comments.css"><link rel="stylesheet" href="/vendor/fa/css/all.min.css"><link rel="stylesheet" href="/web-acct.css?v=4">' +
         '<script>try{var t=localStorage.getItem("sinsubz-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>' +
-        '<script type="application/ld+json">' + JSON.stringify(ld).replace(/</g, "\\u003c") + "</script>" + "</head>" +
+        '<script>try{var h=location.hostname;if((h==="sinsubs.site"||h==="www.sinsubs.site")&&!navigator.webdriver&&!sessionStorage.getItem("sinsubz-admin-key")){var i=localStorage.getItem("sz-vid");if(!i){i=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36)).replace(/[^a-z0-9]/gi,"").slice(0,32);localStorage.setItem("sz-vid",i)}fetch("/api/stats?ready=vhit&id="+i+"&p="+((location.pathname.split("/")[1]||"home").toLowerCase().replace(/\\.html$/,"").replace(/[^a-z0-9-]/g,"").slice(0,24)||"home"),{method:"POST",keepalive:true})}}catch(e){}</script>' + '<script type="application/ld+json">' + JSON.stringify(ld).replace(/</g, "\\u003c") + "</script>" + "</head>" +
         '<body class="tp-page"><header class="tp-hdr"><a class="tp-brand" href="/" aria-label="SinSubz home"><img src="/logo-128.png?v=1133" alt="" width="34" height="34"><b>Sin<span>Subz</span></b></a><nav class="tp-hnav" aria-label="Main"><a href="/movies"><i class="fa-solid fa-film" aria-hidden="true"></i><span>Movies</span></a><a href="/tv"><i class="fa-solid fa-tv" aria-hidden="true"></i><span>TV Series</span></a><a href="/anime"><i class="fa-solid fa-dragon" aria-hidden="true"></i><span>Anime</span></a><a href="/contact"><i class="fa-solid fa-envelope" aria-hidden="true"></i><span>Contact</span></a><a href="/#search" id="tpSearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></a></nav><button class="tp-sbtn" id="tpSearchBtn" type="button" aria-label="Search films and TV series"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button><button id="themeToggle" class="theme-toggle tp-tt" type="button" aria-label="Toggle theme"><span class="theme-sun"><i class="fa-solid fa-sun"></i></span><span class="theme-moon"><i class="fa-solid fa-moon"></i></span></button><div class="web-acct" id="webAcct"></div></header><div class="tp-wrap"><nav class="tp-crumb" aria-label="Breadcrumb"><a href="/">SinSubz</a> › <a href="/#readyTitles">' + crumbName + '</a> › <span>' + esc(d.title) + '</span></nav><div id="tp">' + noscript + "</div>" + seoBlock + moreHtml +
         '<section class="comments-section tp-comments" id="comments"><div class="cm-wrap" id="commentsRoot" hidden data-imdb="' + esc(d.id) + '" data-film="' + esc(d.title) + '"></div></section>' +
         '<p class="tp-foot">Subtitles made by SinSubz. Only the subtitle is provided, not the video.</p></div>' +
@@ -961,6 +961,42 @@ module.exports = async function ready(req, res) {
                 else { learnable++; if (ex.learnable.length < 12) { ex.learnable.push(t); } }
             });
             return res.status(200).json({ total: lines.length, cached, stockNew, learnable, ai: lines.length - cached, examples: ex });
+        }
+
+        // ---- visitor counter: no cookies, no IP stored. The browser sends a random id (kept in its own storage) once per page load; we only keep a per-day unique COUNT (HyperLogLog), a view count, a country tally and a page-type tally ----
+        if (act === "vhit" && req.method === "POST") {
+            res.setHeader("Cache-Control", "no-store");
+            const ua = String((req.headers && req.headers["user-agent"]) || "");
+            const id = String(req.query.id || "").replace(/[^a-z0-9]/gi, "").slice(0, 40);
+            if (id.length < 8 || !ua || /bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|curl|python|node-fetch|axios|go-http/i.test(ua)) { return res.status(204).end(); }
+            const day = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // Sri Lanka day
+            const pg = String(req.query.p || "home").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24) || "home";
+            const cc = String((req.headers && req.headers["cf-ipcountry"]) || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 2) || "XX";
+            const TTL = 70 * 86400;
+            try {
+                const r = await redis([["PFADD", "vis:u:" + day, id], ["INCR", "vis:v:" + day], ["HINCRBY", "vis:p:" + day, pg, 1], ["EXPIRE", "vis:u:" + day, TTL, "NX"], ["EXPIRE", "vis:v:" + day, TTL, "NX"], ["EXPIRE", "vis:p:" + day, TTL, "NX"]]);
+                if (r && r[0] === 1) { await redis([["HINCRBY", "vis:c:" + day, cc, 1], ["EXPIRE", "vis:c:" + day, TTL, "NX"]]); }
+            } catch (e) { /* counting must never break a page */ }
+            return res.status(204).end();
+        }
+
+        if (act === "visits" && req.method === "GET") {
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const days = [];
+            for (let i = 13; i >= 0; i--) { days.push(new Date(Date.now() + 5.5 * 3600e3 - i * 86400e3).toISOString().slice(0, 10)); }
+            const cmds = [];
+            days.forEach(d => { cmds.push(["PFCOUNT", "vis:u:" + d], ["GET", "vis:v:" + d]); });
+            const last7 = days.slice(-7);
+            last7.forEach(d => { cmds.push(["HGETALL", "vis:c:" + d], ["HGETALL", "vis:p:" + d]); });
+            const out = await redis(cmds);
+            const rows = days.map((d, i) => ({ day: d, uniq: Number(out[i * 2]) || 0, views: Number(out[i * 2 + 1]) || 0 }));
+            const tally = (arr) => { const m = {}; arr.forEach(h => { if (Array.isArray(h)) { for (let k = 0; k + 1 < h.length; k += 2) { m[h[k]] = (m[h[k]] || 0) + Number(h[k + 1] || 0); } } }); return Object.keys(m).map(k => [k, m[k]]).sort((a, b) => b[1] - a[1]).slice(0, 12); };
+            const base = days.length * 2;
+            const cArr = [], pArr = [];
+            last7.forEach((d, i) => { cArr.push(out[base + i * 2]); pArr.push(out[base + i * 2 + 1]); });
+            const todayC = out[base + (last7.length - 1) * 2], todayP = out[base + (last7.length - 1) * 2 + 1];
+            return res.status(200).json({ ok: true, days: rows, countries7: tally(cArr), pages7: tally(pArr), countriesToday: tally([todayC]), pagesToday: tally([todayP]) });
         }
 
         if (act === "lcwipe" && req.method === "POST") {

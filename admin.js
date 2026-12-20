@@ -166,6 +166,31 @@
         });
     }
 
+    // visitors (own anonymous counter: unique browsers per day, page views, countries, page types)
+    function loadVisits() {
+        fetch("/api/stats?ready=visits", { headers: { "x-admin-key": KEY }, cache: "no-store" })
+            .then(function (r) { return r.json().catch(function () { return {}; }); })
+            .then(function (v) {
+                if (!v || !v.days) { $("visNote").textContent = "(not available)"; return; }
+                var days = v.days, td = days[days.length - 1], yd = days[days.length - 2] || { uniq: 0, views: 0 };
+                var w = days.slice(-7), w7u = 0, w7v = 0; w.forEach(function (d) { w7u += d.uniq; w7v += d.views; });
+                var g = $("visToday"); g.textContent = "";
+                g.appendChild(stat("Visitors today", td.uniq, true));
+                g.appendChild(stat("Page views today", td.views));
+                g.appendChild(stat("Visitors yesterday", yd.uniq));
+                g.appendChild(stat("Visitors, last 7 days (added up per day)", w7u));
+                g.appendChild(stat("Page views, last 7 days", w7v));
+                chart($("chartV"), days, "uniq");
+                $("visNote").textContent = "(one visitor = one browser per day; counting started when this update went live)";
+                var cn = null; try { cn = new Intl.DisplayNames(["en"], { type: "region" }); } catch (e) { /* ignore */ }
+                var nm = function (c) { if (c === "XX" || c === "T1") { return "unknown"; } try { return (cn && cn.of(c)) || c; } catch (e) { return c; } };
+                $("visCountries").textContent = "Countries today: " + (v.countriesToday.length ? v.countriesToday.slice(0, 6).map(function (x) { return nm(x[0]) + " " + x[1]; }).join(", ") : "-") +
+                    "   |   last 7 days: " + (v.countries7.length ? v.countries7.slice(0, 6).map(function (x) { return nm(x[0]) + " " + x[1]; }).join(", ") : "-");
+                $("visPages").textContent = "Pages opened today (page type: views): " + (v.pagesToday.length ? v.pagesToday.slice(0, 8).map(function (x) { return x[0] + " " + x[1]; }).join(", ") : "-");
+            })
+            .catch(function () { $("visNote").textContent = "(could not load)"; });
+    }
+
     function renderUsers() {
         var q = $("find").value.trim().toLowerCase();
         var body = $("users");
@@ -292,6 +317,7 @@
             ["Comments", t.comments], ["Messages", t.messages]].forEach(function (x) { tot.appendChild(stat(x[0], x[1])); });
 
         chart($("chartT"), d.daily, "translated");
+        loadVisits();
         chart($("chartU"), d.daily, "users");
 
         var rec = $("recent"); rec.textContent = "";

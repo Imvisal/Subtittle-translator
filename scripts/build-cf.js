@@ -50,6 +50,17 @@ fs.readdirSync(out).forEach(f => {
 });
 console.log("build-cf: extensionless addresses written in " + cleaned + " files");
 
+// ---- visitor counter: a tiny inline script on every public page (not admin / inbox / tg / ad frames); counts only on the real domain
+const VIS = '<script>try{var h=location.hostname;if((h==="sinsubs.site"||h==="www.sinsubs.site")&&!navigator.webdriver&&!sessionStorage.getItem("sinsubz-admin-key")){var i=localStorage.getItem("sz-vid");if(!i){i=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36)).replace(/[^a-z0-9]/gi,"").slice(0,32);localStorage.setItem("sz-vid",i)}fetch("/api/stats?ready=vhit&id="+i+"&p="+((location.pathname.split("/")[1]||"home").toLowerCase().replace(/\\.html$/,"").replace(/[^a-z0-9-]/g,"").slice(0,24)||"home"),{method:"POST",keepalive:true})}}catch(e){}</script>';
+let counted = 0;
+fs.readdirSync(out).forEach(f => {
+    if (!/\.html$/.test(f) || /^(admin|inbox|tg|ad-box|google)/.test(f)) { return; }
+    const fp = path.join(out, f), a = fs.readFileSync(fp, "utf8");
+    if (a.indexOf("ready=vhit") >= 0 || a.indexOf("</body>") < 0) { return; }
+    fs.writeFileSync(fp, a.replace("</body>", VIS + "</body>")); counted++;
+});
+console.log("build-cf: visitor counter added to " + counted + " pages");
+
 // ---- _headers
 const KEEP_AD = /ad-box/;
 const global = (cfg.headers || []).find(h => /\(\?!ad-box/.test(h.source));
