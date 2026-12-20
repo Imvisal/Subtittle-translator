@@ -1,12 +1,14 @@
 /* SinSubz - Adsterra Popunder (opens one new tab behind the page; Adsterra decides how often). Armed only when a download button is pressed.
- * Website only, and only for visitors who are NOT signed in. NOT loaded on: the apps, signed-in members, Premium members, the AdSense guide pages, admin, login, premium, privacy/terms. */
+ * Website only, for everyone except Premium members, at most once every 30 minutes per browser. NOT loaded on: the apps, Premium members, the AdSense guide pages, admin, login, premium, privacy/terms. */
 (function () {
     "use strict";
     if (/^(capacitor|file|app):/.test(location.protocol) || !document.body) { return; }
     try { if (localStorage.getItem("sinsubz-web-premium") > String(Date.now())) { return; } } catch (e) { /* no storage: show it */ }
     if (document.documentElement.classList.contains("is-premium")) { return; }
-    function signedIn() { try { return localStorage.getItem("sinsubz-web-signed-in") === "1"; } catch (e) { return false; } }
-    if (signedIn()) { return; }
+    // not too many pop-ups: after one has been armed, the next one waits 30 minutes (this browser, all pages)
+    var GAP = 30 * 60 * 1000, LAST = "sinsubz-pop-last";
+    function waiting() { try { var t = Number(localStorage.getItem(LAST)) || 0; return t > 0 && Date.now() - t < GAP && Date.now() >= t; } catch (e) { return false; } }
+    if (waiting()) { return; }
     var p = location.pathname.toLowerCase();
     if (/^\/(admin|login|premium|privacy|terms|cookie|dmca)/.test(p) || document.querySelector('[data-ads="on"]')) { return; }
     // The popunder is only armed when the visitor presses a DOWNLOAD button (translated subtitle, Ready subtitle, a Ready episode):
@@ -22,8 +24,9 @@
         try { var l = document.createElement("link"); l.rel = "preload"; l.as = "script"; l.href = SRC; document.head.appendChild(l); } catch (e) { /* optional */ }
     }
     function load() {
-        if (armed || signedIn()) { return; }
+        if (armed || waiting()) { return; }
         armed = true;
+        try { localStorage.setItem(LAST, String(Date.now())); } catch (e) { /* no storage: only the once-per-page rule */ }
         var s = document.createElement("script");
         s.setAttribute("data-cfasync", "false");
         s.async = true;
