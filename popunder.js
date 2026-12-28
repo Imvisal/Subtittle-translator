@@ -1,4 +1,4 @@
-/* SinSubz - Adsterra Popunder (opens one new tab behind the page; Adsterra decides how often). Armed only when a download button is pressed.
+/* SinSubz - Monetag OnClick popunder (opens one new tab behind the page; Monetag decides how often). Armed only when a download button is pressed.
  * Website only, for everyone except Premium members, at most once every 30 minutes per browser. NOT loaded on: the apps, Premium members, the AdSense guide pages, admin, login, premium, privacy/terms. */
 (function () {
     "use strict";
@@ -15,7 +15,7 @@
     // nothing is loaded while they search, upload, translate or browse. The script is added on the first download press and then stays for that page view.
     var armed = false, warmed = false;
     var DL = "#downloadBtn, #downloadAgainBtn, a[download], .tp-opt-a, .rd-dl, .rd-ep";
-    var SRC = "https://aarems.org/1/9b4268ef51976d567ff537196aed6256";
+    var SRC = "https://quge5.com/88/tag.min.js", ZONE = "311206";    // Monetag zone for sinsubs.site (OnClick / Popunder)
     // The ad script has to be running BEFORE the click event of the same press, or the popunder misses it. So the file is only downloaded in advance
     // (preload: it is not run) once the page shows a download button; it starts running only when a download button is pressed.
     function warm() {
@@ -29,6 +29,7 @@
         try { localStorage.setItem(LAST, String(Date.now())); } catch (e) { /* no storage: only the once-per-page rule */ }
         var s = document.createElement("script");
         s.setAttribute("data-cfasync", "false");
+        s.setAttribute("data-zone", ZONE);
         s.async = true;
         s.src = SRC;
         document.body.appendChild(s);
