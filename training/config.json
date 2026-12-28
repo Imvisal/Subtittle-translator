@@ -2,9 +2,11 @@
  "model": "facebook/nllb-200-distilled-600M",
  "batch": 8,
  "accum": 2,
- "lr": 5e-5,
+ "lr": 5e-05,
  "optim": "adamw_torch",
  "grad_ckpt": false,
  "skip_before": true,
- "ctx": "auto"
+ "ctx": "auto",
+ "size": "1.3b",
+ "epochs": 1
 }
