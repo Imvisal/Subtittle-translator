@@ -128,6 +128,7 @@
             <button type="button" class="tab" data-go="rsubs">Ready subs</button>
             <button type="button" class="tab" data-go="discover">Discover</button>
             <button type="button" class="tab" data-go="approve">Approve <span class="tabn" id="tabnApprove" hidden></span></button>
+            <button type="button" class="tab" data-go="ads">Ads</button>
             <button type="button" class="tab" data-go="announce">Announcement</button>
             <button type="button" class="tab" data-go="maint">Maintenance</button>
             <button type="button" class="tab" data-go="logs">Logs</button>
@@ -427,6 +428,31 @@
         </div>
         </div>
 
+        <div class="tabpane" data-tab="ads" hidden>
+            <div class="card">
+                <h2>Ad space (direct ads) <span id="adTag" class="tag"></span></h2>
+                <p class="muted" style="margin:0 0 10px">Ads you sell yourself. Booked ads show on the website; empty spaces show "Advertise here" with your WhatsApp. Premium members and the apps never see them. Image: upload it to ImgBB / Imgur (a GIF works) and paste the direct https link. Desktop size 728x90, mobile 320x100 (optional).</p>
+                <input type="hidden" id="adId">
+                <div class="two">
+                    <div><label for="adName">Advertiser / note</label><input id="adName" maxlength="60" style="width:100%"></div>
+                    <div><label for="adPos">Place</label><select id="adPos" style="width:100%"><option value="home">Home page (under search)</option><option value="title">Film / TV pages (top)</option><option value="ready">Ready list (top)</option></select></div>
+                    <div><label for="adStart">Start date (optional)</label><input id="adStart" type="date" style="width:100%"></div>
+                    <div><label for="adEnd">End date (optional)</label><input id="adEnd" type="date" style="width:100%"></div>
+                </div>
+                <label for="adImg">Image link (https)</label><input id="adImg" style="width:100%">
+                <label for="adImgM">Mobile image link (https, optional)</label><input id="adImgM" style="width:100%">
+                <label for="adUrl">Open link (https) - where a click goes</label><input id="adUrl" style="width:100%">
+                <p><label><input type="checkbox" id="adOn" checked style="flex:none;min-width:0"> Show it</label></p>
+                <div class="row"><button id="adSave" type="button">Save ad</button><button class="ghost" id="adNew" type="button">New ad</button></div>
+                <p class="empty" id="adMsg"></p>
+            </div>
+            <div class="card">
+                <h2>Your ads</h2>
+                <div id="adList"><p class="empty">Loading...</p></div>
+                <p class="muted" style="margin:10px 0 0">Impressions count when the ad is really seen on screen; bots are ignored. Share these numbers with the advertiser. Public page for advertisers: <b>/advertise</b></p>
+            </div>
+        </div>
+
         <div class="tabpane" data-tab="announce" hidden>
         <div class="card" id="annCard">
             <h2>Announcement (apps + website popup) <span id="annState" class="tag"></span></h2>
@@ -547,7 +573,7 @@
     </div>
 </main>
 <script src="subtitle-cleanup.js"></script>
-<script src="admin.js?v=27"></script>
+<script src="admin.js?v=28"></script>
 <script>
 (function () {
     // a second horizontal scrollbar ABOVE each wide table, kept in sync with the one below

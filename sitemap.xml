@@ -122,4 +122,7 @@
     <changefreq>daily</changefreq>
     <priority>0.7</priority>
   </url>
+  <url>
+    <loc>https://sinsubs.site/advertise.html</loc>
+  </url>
 </urlset>

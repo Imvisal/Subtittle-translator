@@ -610,7 +610,7 @@ function pageHtml(d) {
         '<body class="tp-page"><header class="tp-hdr"><a class="tp-brand" href="/" aria-label="SinSubz home"><img src="/logo-128.png?v=1133" alt="" width="34" height="34"><b>Sin<span>Subz</span></b></a><nav class="tp-hnav" aria-label="Main"><a href="/movies"><i class="fa-solid fa-film" aria-hidden="true"></i><span>Movies</span></a><a href="/tv"><i class="fa-solid fa-tv" aria-hidden="true"></i><span>TV Series</span></a><a href="/anime"><i class="fa-solid fa-dragon" aria-hidden="true"></i><span>Anime</span></a><a href="/contact"><i class="fa-solid fa-envelope" aria-hidden="true"></i><span>Contact</span></a><a href="/#search" id="tpSearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></a></nav><button class="tp-sbtn" id="tpSearchBtn" type="button" aria-label="Search films and TV series"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></button><button id="themeToggle" class="theme-toggle tp-tt" type="button" aria-label="Toggle theme"><span class="theme-sun"><i class="fa-solid fa-sun"></i></span><span class="theme-moon"><i class="fa-solid fa-moon"></i></span></button><div class="web-acct" id="webAcct"></div></header><div class="tp-wrap"><nav class="tp-crumb" aria-label="Breadcrumb"><a href="/">SinSubz</a> › <a href="/#readyTitles">' + crumbName + '</a> › <span>' + esc(d.title) + '</span></nav><div id="tp">' + noscript + "</div>" + seoBlock + moreHtml +
         '<section class="comments-section tp-comments" id="comments"><div class="cm-wrap" id="commentsRoot" hidden data-imdb="' + esc(d.id) + '" data-film="' + esc(d.title) + '"></div></section>' +
         '<p class="tp-foot">Subtitles made by SinSubz. Only the subtitle is provided, not the video.</p></div>' +
-        '<script type="application/json" id="tp-data">' + seed + '</script><script src="/anon-dl.js?v=2"></script><script src="/title.js?v=11"></script><script src="/tsearch.js?v=1" defer></script><script src="/web-account.js" defer></script><script src="/footer.js" defer></script><script src="/comments.js" defer></script><script src="/aads.js" defer></script><script src="/ad300.js?v=2" defer></script><script src="/popunder.js?v=7" defer></script><script src="/push.js" defer></script></body></html>';
+        '<script type="application/json" id="tp-data">' + seed + '</script><script src="/anon-dl.js?v=2"></script><script src="/title.js?v=11"></script><script src="/adspace.js?v=1" defer></script><script src="/tsearch.js?v=1" defer></script><script src="/web-account.js" defer></script><script src="/footer.js" defer></script><script src="/comments.js" defer></script><script src="/aads.js" defer></script><script src="/ad300.js?v=2" defer></script><script src="/popunder.js?v=7" defer></script><script src="/push.js" defer></script></body></html>';
 }
 
 function isAdmin(req) { return require("./_admin.js").isAdmin(req); }
@@ -997,6 +997,62 @@ module.exports = async function ready(req, res) {
             last7.forEach((d, i) => { cArr.push(out[base + i * 2]); pArr.push(out[base + i * 2 + 1]); });
             const todayC = out[base + (last7.length - 1) * 2], todayP = out[base + (last7.length - 1) * 2 + 1];
             return res.status(200).json({ ok: true, days: rows, countries7: tally(cArr), pages7: tally(pArr), countriesToday: tally([todayC]), pagesToday: tally([todayP]) });
+        }
+
+        // ---- direct ad space (sold to advertisers by hand): admin keeps the list in Redis key ads:list; the site shows the ones that are on and inside their dates
+        const slDay = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+        const httpsUrl = (u) => { u = String(u || "").trim(); return /^https:\/\/[^\s"'<>]{4,900}$/i.test(u) ? u : ""; };
+        const readAds = async () => { try { const r = (await redis([["GET", "ads:list"]]))[0]; const a = r ? JSON.parse(r) : []; return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+        if (act === "adslot" && req.method === "GET") {
+            res.setHeader("Cache-Control", "public, max-age=120, s-maxage=300");
+            const pos = String(req.query.pos || "home").toLowerCase().replace(/[^a-z]/g, "").slice(0, 12);
+            const t = slDay();
+            const list = (await readAds()).filter(a => a.on !== false && a.pos === pos && a.img && a.url && (!a.start || a.start <= t) && (!a.end || a.end >= t))
+                .map(a => ({ id: a.id, img: a.img, imgM: a.imgM || "", url: a.url, alt: a.name || "Advertisement" }));
+            return res.status(200).json({ ads: list });
+        }
+        if (act === "adhit" && req.method === "POST") {
+            res.setHeader("Cache-Control", "no-store");
+            const ua = String((req.headers && req.headers["user-agent"]) || "");
+            const id = String(req.query.id || "").replace(/[^a-z0-9]/gi, "").slice(0, 20);
+            const k = req.query.t === "c" ? "c" : "i";
+            if (!id || !ua || /bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|curl|python|node-fetch|axios|go-http/i.test(ua)) { return res.status(204).end(); }
+            try {
+                const day = slDay();
+                await redis([["HINCRBY", "ads:st", id + ":" + k, 1], ["HINCRBY", "ads:d:" + day, id + ":" + k, 1], ["EXPIRE", "ads:d:" + day, 70 * 86400, "NX"]]);
+            } catch (e) { /* counting must never break a page */ }
+            return res.status(204).end();
+        }
+        if (act === "adlist" && req.method === "GET") {
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const list = await readAds(), t = slDay();
+            const st = (await redis([["HGETALL", "ads:st"], ["HGETALL", "ads:d:" + t]])) || [];
+            const toMap = (h) => { const m = {}; if (Array.isArray(h)) { for (let k = 0; k + 1 < h.length; k += 2) { m[h[k]] = Number(h[k + 1]) || 0; } } return m; };
+            const tot = toMap(st[0]), td = toMap(st[1]);
+            return res.status(200).json({ ok: true, today: t, ads: list.map(a => Object.assign({}, a, { imp: tot[a.id + ":i"] || 0, clk: tot[a.id + ":c"] || 0, impToday: td[a.id + ":i"] || 0, clkToday: td[a.id + ":c"] || 0 })) });
+        }
+        if ((act === "adsave" || act === "addel") && req.method === "POST") {
+            res.setHeader("Cache-Control", "no-store");
+            if (!isAdmin(req)) { return res.status(401).json({ error: "Unauthorized" }); }
+            const b = (req.body && req.body.ad) || {};
+            let list = await readAds();
+            if (act === "addel") {
+                list = list.filter(a => a.id !== String((req.body && req.body.id) || ""));
+            } else {
+                const img = httpsUrl(b.img), url = httpsUrl(b.url), imgM = b.imgM ? httpsUrl(b.imgM) : "";
+                const date = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) ? String(d) : "");
+                if (!img) { return res.status(400).json({ error: "Image link must start with https://" }); }
+                if (!url) { return res.status(400).json({ error: "Open link must start with https://" }); }
+                if (b.imgM && !imgM) { return res.status(400).json({ error: "Mobile image link must start with https://" }); }
+                const pos = ["home", "title", "ready"].includes(b.pos) ? b.pos : "home";
+                const id = /^[a-z0-9]{4,20}$/i.test(String(b.id || "")) ? String(b.id) : Math.random().toString(36).slice(2, 10);
+                const ad = { id, pos, name: String(b.name || "").slice(0, 60), img, imgM, url, start: date(b.start), end: date(b.end), on: b.on !== false };
+                const i = list.findIndex(a => a.id === id);
+                if (i >= 0) { list[i] = ad; } else { if (list.length >= 40) { return res.status(400).json({ error: "Too many ads (40). Delete old ones." }); } list.push(ad); }
+            }
+            await redis([["SET", "ads:list", JSON.stringify(list)]]);
+            return res.status(200).json({ ok: true });
         }
 
         if (act === "lcwipe" && req.method === "POST") {

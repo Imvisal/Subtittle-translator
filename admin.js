@@ -773,6 +773,53 @@
         }).catch(function () { /* ignore */ });
     }
 
+    // ---- direct ads (Admin > Ads) ----
+    var ADS = [];
+    function adForm(a) {
+        a = a || {};
+        $("adId").value = a.id || ""; $("adName").value = a.name || ""; $("adPos").value = a.pos || "home";
+        $("adStart").value = a.start || ""; $("adEnd").value = a.end || ""; $("adImg").value = a.img || ""; $("adImgM").value = a.imgM || "";
+        $("adUrl").value = a.url || ""; $("adOn").checked = a.on !== false;
+    }
+    function loadAds() {
+        if (!KEY) { return; }
+        fetch("/api/stats?ready=adlist", { headers: { "x-admin-key": KEY }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+            ADS = d.ads || []; var box = $("adList"); box.textContent = "";
+            if (!ADS.length) { box.appendChild(el("p", "empty", "No ads yet. Fill the form above and press Save ad.")); }
+            var places = { home: "Home", title: "Film/TV", ready: "Ready" };
+            ADS.forEach(function (a) {
+                var live = a.on !== false && (!a.start || a.start <= d.today) && (!a.end || a.end >= d.today);
+                var row = el("div", "row"); row.style.cssText = "justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap";
+                var info = el("div", "", ""); info.style.minWidth = "180px";
+                var t = el("b", "", (a.name || "(no name)") + " - " + (places[a.pos] || a.pos)); info.appendChild(t);
+                info.appendChild(el("div", "muted", (live ? "LIVE" : "off / not in dates") + (a.start || a.end ? "  " + (a.start || "...") + " to " + (a.end || "...") : "")));
+                info.appendChild(el("div", "muted", "Seen " + a.imp + " (today " + a.impToday + ")  Clicks " + a.clk + " (today " + a.clkToday + ")" + (a.imp ? "  CTR " + (a.clk * 100 / a.imp).toFixed(1) + "%" : "")));
+                var bt = el("div", ""); bt.style.cssText = "display:flex;gap:6px";
+                var e1 = el("button", "ghost", "Edit"); e1.type = "button"; e1.addEventListener("click", function () { adForm(a); $("adMsg").textContent = "Editing. Press Save ad."; window.scrollTo(0, 0); });
+                var e2 = el("button", "ghost", "Delete"); e2.type = "button"; e2.addEventListener("click", function () {
+                    if (!window.confirm("Delete this ad?")) { return; }
+                    adPost("/api/stats?ready=addel", { id: a.id }).then(function () { loadAds(); }).catch(function (e) { window.alert(e.message); });
+                });
+                bt.appendChild(e1); bt.appendChild(e2); row.appendChild(info); row.appendChild(bt); box.appendChild(row);
+            });
+            var live = ADS.filter(function (a) { return a.on !== false && (!a.start || a.start <= d.today) && (!a.end || a.end >= d.today); }).length;
+            $("adTag").textContent = live + " live";
+        }).catch(function () { $("adList").textContent = "Could not load."; });
+    }
+    function adPost(url, body) {
+        return fetch(url, { method: "POST", headers: { "x-admin-key": KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) })
+            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) { throw new Error(d.error || "Failed"); } return d; }); });
+    }
+    if ($("adSave")) {
+        $("adSave").addEventListener("click", function () {
+            adPost("/api/stats?ready=adsave", { ad: { id: $("adId").value, name: $("adName").value, pos: $("adPos").value, start: $("adStart").value, end: $("adEnd").value,
+                img: $("adImg").value, imgM: $("adImgM").value, url: $("adUrl").value, on: $("adOn").checked } })
+                .then(function () { $("adMsg").textContent = "Saved. The website shows it within about 5 minutes."; adForm(); loadAds(); })
+                .catch(function (e) { $("adMsg").textContent = e.message; });
+        });
+        $("adNew").addEventListener("click", function () { adForm(); $("adMsg").textContent = ""; });
+    }
+
     // ---- tabs (the last one is remembered in this browser) ----
     function openTab(name) {
         var found = false;
@@ -787,6 +834,7 @@
         if (name === "auto") { loadQueue(); loadReady(); runnerStatus(); }
         if (name === "approve") { loadSuggested(); }
         if (name === "rsubs") { loadRsubs(); }
+        if (name === "ads") { loadAds(); }
     }
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) {
         b.addEventListener("click", function () { openTab(b.getAttribute("data-go")); });
