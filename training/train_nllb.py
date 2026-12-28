@@ -31,23 +31,74 @@ ap.add_argument("--accum", type=int, default=2, help="gradient accumulation step
 ap.add_argument("--lr", type=float, default=5e-5)
 ap.add_argument("--optim", default="adamw_torch", help="adafactor keeps the optimizer small (needed for the 1.3B model on a 16 GB GPU)")
 ap.add_argument("--grad-ckpt", action="store_true", help="gradient checkpointing: slower, but much less GPU memory")
+ap.add_argument("--size", choices=["600m", "1.3b"], default=None, help="1.3b = the bigger NLLB model with memory-saving settings (adafactor, gradient checkpointing, small batch) set for a 16 GB GPU")
+ap.add_argument("--no-filter", action="store_true", help="do not drop bad pairs while loading")
 ap.add_argument("--skip-before", action="store_true", help="do not measure the untrained model again")
 a = ap.parse_args()
+if a.size == "1.3b":
+    # facebook/nllb-200-distilled-1.3B does not fit on a 16 GB GPU with plain AdamW: adafactor + checkpointing + small batches
+    if a.model.endswith("600M"):
+        a.model = "facebook/nllb-200-distilled-1.3B"
+    a.optim = "adafactor"; a.grad_ckpt = True
+    a.batch = min(a.batch, 2); a.accum = max(a.accum, 8); a.lr = min(a.lr, 3e-5)
+    print(f"1.3B preset: model={a.model} optim={a.optim} batch={a.batch} accum={a.accum} lr={a.lr} grad_ckpt=True")
 
 SRC, TGT = "eng_Latn", "sin_Sinh"
 random.seed(1)
+FOREIGN_EN = re.compile(r"[\u0600-\u06FF\u0400-\u04FF\u0590-\u05FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]")
+FOREIGN = re.compile(r"[^\W\d_A-Za-z\u0D80-\u0DFF]")              # a letter that is neither Latin nor Sinhala (Turkish i, Cyrillic, ...)
+LOOP = re.compile(r"(\S{2,})(\s+\1){5,}")
+DIG = re.compile(r"\d+")
+
+
+def bad_pair(en, si):
+    """Why a pair should NOT teach the model ('' = fine). The small model copies every slip it sees in its pairs."""
+    e = re.sub(r"<[^>]+>|\{\\[^}]*\}", "", en or "").strip(); t = re.sub(r"<[^>]+>|\{\\[^}]*\}", "", si or "").strip()
+    if not e or not t: return "empty"
+    if FOREIGN_EN.search(e): return "foreign letters in English"
+    el = len(re.findall(r"[A-Za-z]", e)); tl = len(re.findall(r"[\u0D80-\u0DFF]", t))
+    if el >= 3 and tl == 0: return "no Sinhala"
+    if FOREIGN.search(t): return "other-language letters"
+    ew = set(w.lower() for w in re.findall(r"[A-Za-z]{3,}", e))
+    if any(w.lower() not in ew for w in re.findall(r"[A-Za-z]{3,}", t)): return "stray English word"
+    if LOOP.search(re.sub(r"[,.!?]", "", t)): return "word loop"
+    if re.search(r"\u0DCA\s+\u0DBA(\s|[.,!?]|$)", t): return "broken joiner"
+    if el >= 12 and not (0.25 <= tl / max(el, 1) <= 4): return "odd length"
+    if len(t) > 6 * max(len(e), 8) or len(e) > 400 or len(t) > 600: return "too long"
+    if sorted(DIG.findall(e)) != sorted(DIG.findall(t)) and len(DIG.findall(e)) <= 3: return "numbers differ"
+    if e.rstrip().endswith("?") != ("?" in t[-3:]) and el >= 8: return "question mark differs"
+    if re.search(r"settlement", e, re.I) and re.search(r"\u0DA2\u0DB1\u0DCF\u0DC0\u0DCF\u0DC3|\u0DB4\u0DAF\u0DD2\u0D82\u0DA0\u0DD2\u0DBA", t): return "settlement slip"
+    if re.search(r"\brapist", e, re.I) and "\u0DAF\u0DD6\u0DC2\u0D9A\u0DBA\u0DD9\u0D9A\u0DCA" in t: return "rapist slip"
+    return ""
+
+
 pairs = []
+dropped = {}
+seen = set()
 with open(a.data, encoding="utf-8") as f:
     for line in f:
         try:
             o = json.loads(line)
-            if o.get("en") and o.get("si") and not re.search(r"[\u0600-\u06FF\u0400-\u04FF\u0590-\u05FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]", o["en"] + o.get("prev", "")):   # skip lines whose "English" is really Arabic / Russian / CJK ...
-                src = (o.get("prev", "") + " || " + o["en"]) if a.ctx and o.get("prev") else o["en"]
-                if a.ctx and not o.get("prev"):
-                    src = " || " + o["en"]            # first line of a chunk: no line before it
-                pairs.append((src, o["si"]))
         except Exception:
-            pass
+            continue
+        if not (o.get("en") and o.get("si")):
+            continue
+        if not a.no_filter:
+            why = bad_pair(o["en"], o["si"])
+            if not why and (o["en"].strip().lower(), o["si"].strip()) in seen:
+                why = "duplicate"
+            if why:
+                dropped[why] = dropped.get(why, 0) + 1
+                continue
+            seen.add((o["en"].strip().lower(), o["si"].strip()))
+        elif FOREIGN_EN.search(o["en"] + o.get("prev", "")):
+            continue
+        src = (o.get("prev", "") + " || " + o["en"]) if a.ctx and o.get("prev") else o["en"]
+        if a.ctx and not o.get("prev"):
+            src = " || " + o["en"]            # first line of a chunk: no line before it
+        pairs.append((src, o["si"]))
+if dropped:
+    print("pairs dropped by the filter:", sum(dropped.values()), dropped)
 random.shuffle(pairs)
 n_test = max(200, int(len(pairs) * a.test))
 test, train = pairs[:n_test], pairs[n_test:]
@@ -112,5 +163,5 @@ model.config.use_cache = True
 
 after = score("after training")
 model.half().save_pretrained(a.out + "/final"); tok.save_pretrained(a.out + "/final")      # saved in half precision: half the disk
-json.dump({"pairs": len(pairs), "chrf_before": before, "chrf_after": after}, open(a.out + "/quality.json", "w"))
+json.dump({"pairs": len(pairs), "dropped": dropped, "model": a.model, "chrf_before": before, "chrf_after": after}, open(a.out + "/quality.json", "w"))
 print(f"\nQUALITY: {('%.1f' % before) if before is not None else 'not measured'} -> {after:.1f}")

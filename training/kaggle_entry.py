@@ -13,6 +13,12 @@ with open(d, encoding="utf-8") as fh:
 print("context mode:", ctx)
 cmd = [sys.executable, t, "--data", d, "--out", "/kaggle/working/sinsubz-nllb",
        "--batch", str(cfg.get("batch", 8)), "--accum", str(cfg.get("accum", 2)), "--lr", str(cfg.get("lr", 5e-5)), "--optim", cfg.get("optim", "adamw_torch")]
+if cfg.get("size"):                       # "1.3b" = bigger model with the memory-saving settings
+    cmd += ["--size", str(cfg["size"])]
+if cfg.get("epochs"):
+    cmd += ["--epochs", str(cfg["epochs"])]
+if cfg.get("maxlen"):
+    cmd += ["--maxlen", str(cfg["maxlen"])]
 if cfg.get("model"):
     cmd += ["--model", cfg["model"]]
 if cfg.get("grad_ckpt"):

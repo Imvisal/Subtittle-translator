@@ -27,3 +27,15 @@ At the end of the run log, under `=== QUALITY ===`: chrF before and after traini
 
 ## Limits
 Kaggle gives about 30 GPU hours per week. Training is not connected to the site yet.
+
+## Bigger model (1.3B) and the pair filter
+
+* `train_nllb.py` drops bad pairs again while loading (empty, no Sinhala, foreign letters, stray English word, word loops,
+  odd length, numbers that differ, "?" that differs, duplicates). The counts are printed (`pairs dropped by the filter`) and
+  saved in `quality.json`. `--no-filter` turns it off.
+* To train the bigger model, edit `training/config.json`: set `"size": "1.3b"` (it switches the model to
+  `facebook/nllb-200-distilled-1.3B` and automatically uses adafactor, gradient checkpointing, batch 2, accum 8, lr 3e-5).
+  Back to normal: remove `"size"` (or set `"model"` to the 600M one). It is about 2-3x slower; keep `"epochs"` at 1-2 so it
+  finishes inside Kaggle's 9 hour limit. Optional keys: `"epochs"`, `"maxlen"`.
+* Run: runner repo -> Actions -> "Train own translator (Kaggle)" -> Run workflow (it also runs by itself every Sunday).
+  The result (`=== QUALITY ===`) is at the end of the log. The training runs on a Kaggle GPU, not on GitHub/Oracle.
