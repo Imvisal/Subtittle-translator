@@ -14,7 +14,7 @@
     // The popunder is only armed when the visitor presses a DOWNLOAD button (translated subtitle, Ready subtitle, a Ready episode):
     // nothing is loaded while they search, upload, translate or browse. The script is added on the first download press and then stays for that page view.
     var armed = false, warmed = false;
-    var DL = "#downloadBtn, #downloadAgainBtn, a[download], .tp-opt-a, .rd-dl, .rd-ep";
+    var DL = "#downloadBtn, #downloadAgainBtn, a[download], .tp-opt-a, .rd-dl, .rd-ep, .adsp-later";
     var SRC = "https://quge5.com/88/tag.min.js", ZONE = "311206";    // Monetag zone for sinsubs.site (OnClick / Popunder)
     // The ad script has to be running BEFORE the click event of the same press, or the popunder misses it. So the file is only downloaded in advance
     // (preload: it is not run) once the page shows a download button; it starts running only when a download button is pressed.
@@ -45,6 +45,7 @@
     window.addEventListener("load", function () { setTimeout(function () { try { if (document.querySelector(DL)) { warm(); } } catch (e) { /* ignore */ } }, 2500); });
     document.addEventListener("pointerover", near, true);
     document.addEventListener("touchstart", near, true);
+    window.__sinsubzPopWarm = warm;      // the ad space close popup warms the ad file before its "Maybe later" button is pressed
     window.__sinsubzPopArm = load;       // script.js calls this when a translated subtitle has just been downloaded
     document.addEventListener("pointerdown", arm, true);
     document.addEventListener("click", arm, true);

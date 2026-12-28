@@ -13,19 +13,25 @@
     if (s && s.classList.contains("search-section")) { pos = "home"; anchor = s; }
     else if (tp) { pos = "title"; anchor = tp; mode = "first"; }
     else if (rd) { pos = "ready"; anchor = rd; mode = "before"; }
+    try { if (sessionStorage.getItem("sz-adsp-x") === "1") { return; } } catch (e) { /* ignore */ }
     if (!pos || document.querySelector(".adsp")) { return; }
 
     var st = document.createElement("style");
-    st.textContent = ".adsp{max-width:728px;margin:14px auto;padding:0 12px;text-align:center;font-family:'Noto Sans Sinhala','Plus Jakarta Sans',system-ui,sans-serif}" +
+    st.textContent = ".adsp{position:relative;max-width:728px;margin:14px auto;padding:0 12px;text-align:center;font-family:'Noto Sans Sinhala','Plus Jakarta Sans',system-ui,sans-serif}" +
         ".adsp small{display:block;font-size:10px;letter-spacing:.08em;color:#8a90a2;margin:0 0 4px}" +
         ".adsp a.adsp-i{display:block;line-height:0}.adsp img{max-width:100%;height:auto;border-radius:10px}" +
-        ".adsp.adsp-wanted small{display:none}" +
         ".adsp a.adsp-w{display:flex;align-items:center;gap:14px;text-align:left;text-decoration:none;color:#fff;border-radius:16px;padding:16px 18px;line-height:1.35;background:linear-gradient(135deg,rgba(37,211,102,.22),rgba(99,102,241,.28));border:1.5px solid rgba(37,211,102,.75);box-shadow:0 8px 26px rgba(37,211,102,.18);transition:transform .15s,box-shadow .15s}" +
         ".adsp a.adsp-w:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(37,211,102,.3)}" +
         ".adsp a.adsp-w .adsp-lg{flex:none;width:52px;height:52px;border-radius:50%;background:#25d366;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.3)}.adsp a.adsp-w .adsp-lg svg{display:block;width:30px;height:30px;fill:#fff}" +
         ".adsp a.adsp-w .adsp-tx b{display:block;font-size:19px;font-weight:800;margin:0 0 2px}.adsp a.adsp-w .adsp-tx span{display:block;opacity:.9;font-size:14px}" +
         ".adsp a.adsp-w em{display:inline-block;margin-top:6px;font-style:normal;font-weight:700;font-size:13px;background:#25d366;color:#06220f;padding:5px 12px;border-radius:999px}" +
         "@media (max-width:480px){.adsp a.adsp-w{padding:14px}.adsp a.adsp-w .adsp-tx b{font-size:17px}}" +
+        ".adsp-x{position:absolute;top:18px;right:20px;z-index:2;width:26px;height:26px;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:17px;line-height:26px;padding:0;cursor:pointer;font-family:inherit}.adsp-x:hover{background:rgba(0,0,0,.8)}" +
+        ".adsp-pb{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,6,12,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}" +
+        ".adsp-pc{width:100%;max-width:380px;border-radius:22px;padding:24px 22px 20px;color:#f2f3fa;background:linear-gradient(160deg,#171a2b,#0d0f1a);border:1px solid rgba(150,150,255,.28);box-shadow:0 24px 60px rgba(0,0,0,.55);font-family:inherit;text-align:left}" +
+        ".adsp-pc h3{margin:0 0 8px;font-size:20px;line-height:1.25;font-weight:800}.adsp-pc p{margin:0;font-size:14.5px;line-height:1.55;color:#b6b9cf}" +
+        ".adsp-pa{display:flex;gap:10px;margin-top:18px}.adsp-pa button,.adsp-pa a{flex:1;border:0;border-radius:14px;padding:13px 12px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;text-align:center;text-decoration:none}" +
+        ".adsp-later{background:rgba(255,255,255,.08);color:#d7d9ea}.adsp-prem{background:linear-gradient(135deg,#f7c948,#f59e0b);color:#1b1305}" +
         ".is-premium .adsp{display:none!important}";
     document.head.appendChild(st);
 
@@ -35,6 +41,20 @@
     else if (mode === "before") { anchor.parentNode.insertBefore(box, anchor); }
     else { anchor.parentNode.insertBefore(box, anchor.nextSibling); }
 
+
+    var xb = document.createElement("button"); xb.type = "button"; xb.className = "adsp-x"; xb.setAttribute("aria-label", "Close ad"); xb.textContent = "\u00d7"; box.appendChild(xb);
+    function hideAd() { try { sessionStorage.setItem("sz-adsp-x", "1"); } catch (e) { /* ignore */ } if (box.parentNode) { box.parentNode.removeChild(box); } }
+    xb.addEventListener("click", function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        try { if (window.__sinsubzPopWarm) { window.__sinsubzPopWarm(); } } catch (e) { /* optional */ }
+        var back = document.createElement("div"); back.className = "adsp-pb";
+        var c = document.createElement("div"); c.className = "adsp-pc"; c.setAttribute("role", "dialog"); c.setAttribute("aria-modal", "true");
+        c.innerHTML = '<h3>Tired of ads?</h3><p>Premium members see no ads and can download a whole season as one zip file.</p><div class="adsp-pa"><button type="button" class="adsp-later">Maybe later</button><a class="adsp-prem" href="/premium">Get Premium</a></div>';
+        back.appendChild(c); document.body.appendChild(back);
+        function close() { if (back.parentNode) { back.parentNode.removeChild(back); } hideAd(); }
+        c.querySelector(".adsp-later").addEventListener("click", close);
+        back.addEventListener("click", function (e) { if (e.target === back) { close(); } });
+    });
     function hit(id, t) { try { navigator.sendBeacon("/api/stats?ready=adhit&id=" + encodeURIComponent(id) + "&t=" + t); } catch (e) { /* optional */ } }
     function https(u) { return /^https:\/\//i.test(u || ""); }
     function showAd(ad) {
