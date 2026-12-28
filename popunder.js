@@ -1,12 +1,12 @@
 /* SinSubz - Monetag OnClick popunder (opens one new tab behind the page; Monetag decides how often). Armed only when a download button is pressed.
- * Website only, for everyone except Premium members, at most once every 30 minutes per browser. NOT loaded on: the apps, Premium members, the AdSense guide pages, admin, login, premium, privacy/terms. */
+ * Website only, for everyone except Premium members, at most once every 5 seconds per browser (every download press). NOT loaded on: the apps, Premium members, the AdSense guide pages, admin, login, premium, privacy/terms. */
 (function () {
     "use strict";
     if (/^(capacitor|file|app):/.test(location.protocol) || !document.body) { return; }
     try { if (localStorage.getItem("sinsubz-web-premium") > String(Date.now())) { return; } } catch (e) { /* no storage: show it */ }
     if (document.documentElement.classList.contains("is-premium")) { return; }
-    // not too many pop-ups: after one has been armed, the next one waits 30 minutes (this browser, all pages)
-    var GAP = 30 * 60 * 1000, LAST = "sinsubz-pop-last";
+    // after one has been armed, the next one waits 5 seconds (this browser, all pages)
+    var GAP = 5 * 1000, LAST = "sinsubz-pop-last";
     function waiting() { try { var t = Number(localStorage.getItem(LAST)) || 0; return t > 0 && Date.now() - t < GAP && Date.now() >= t; } catch (e) { return false; } }
     if (waiting()) { return; }
     var p = location.pathname.toLowerCase();
@@ -33,6 +33,8 @@
         s.async = true;
         s.src = SRC;
         document.body.appendChild(s);
+        // short cooldown: after GAP the script is removed and the next download press loads it again (a fresh run = a fresh popunder)
+        setTimeout(function () { armed = false; try { s.remove(); } catch (e) { /* ignore */ } }, GAP);
     }
     function onDl(ev) {
         var t = ev.target;
