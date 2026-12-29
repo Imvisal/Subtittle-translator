@@ -3,11 +3,11 @@
  * (File name kept as popunder.js so the pages that load it did not need to change.) */
 (function () {
     "use strict";
-    if (/^(capacitor|file|app):/.test(location.protocol) || !document.body) { return; }
+    if (/^(capacitor|file|app):/.test(location.protocol)) { return; }   // (this file is loaded in <head>: document.body does not exist yet, so it is not checked)
     try { if (localStorage.getItem("sinsubz-web-premium") > String(Date.now())) { return; } } catch (e) { /* no storage: show it */ }
     if (document.documentElement.classList.contains("is-premium")) { return; }
     var p = location.pathname.toLowerCase();
-    if (/^\/(admin|login|premium|privacy|terms|cookie|dmca|copyright|contact|advertise)/.test(p) || document.querySelector('[data-ads="on"]')) { return; }
+    if (/^\/(admin|login|premium|privacy|terms|cookie|dmca|copyright|contact|advertise)/.test(p) ) { return; }
     var URL = "https://full-measure.org/4/f3b1209acfab91c33635d5f8ab96b2ce";
     var GAP = 5 * 1000, LAST = "sinsubz-pop-last";                 // change GAP to make it rarer (60 * 1000 = once a minute)
     var DL = "#downloadBtn, #downloadAgainBtn, a[download], .tp-opt-a, .rd-dl, .rd-ep";
