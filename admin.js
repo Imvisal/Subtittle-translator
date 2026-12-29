@@ -2027,10 +2027,13 @@
         }
         if (window.ResizeObserver) { new ResizeObserver(fix).observe(document.body); } else { setInterval(fix, 400); }
     })();
-    // 2) Live data: the open tab is refreshed every 20 seconds (and when you come back to this tab), so nothing needs a manual refresh.
+    // 2) Live data: the open tab is refreshed every 10 seconds (and when you come back to this tab), so nothing needs a manual refresh.
     //    It is skipped while you are typing in a box, or when the page is hidden, or you are logged out.
+    var lastTouch = Date.now();
+    ["touchstart", "wheel", "keydown", "mousedown", "pointerdown", "scroll"].forEach(function (n) { window.addEventListener(n, function () { lastTouch = Date.now(); }, { passive: true, capture: true }); });
     function liveTick() {
-        if (!KEY || document.hidden || $("panel").hidden) { return; }
+        // stops after 10 minutes without touching the page, so a forgotten tab does not keep using the database
+        if (!KEY || document.hidden || $("panel").hidden || Date.now() - lastTouch > 10 * 60 * 1000) { return; }
         var a = document.activeElement;
         if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== "find") { return; }
         var pane = document.querySelector(".tabpane:not([hidden])"), name = pane ? pane.getAttribute("data-tab") : "overview";
@@ -2044,7 +2047,7 @@
             else if (name === "ads") { loadAds(); }
         } catch (e) { /* one tab failing must not stop the others */ }
     }
-    setInterval(liveTick, 20000);
+    setInterval(liveTick, 10000);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) { liveTick(); } });
     window.addEventListener("online", liveTick);
 
