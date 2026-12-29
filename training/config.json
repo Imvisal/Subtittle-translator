@@ -8,5 +8,7 @@
  "skip_before": true,
  "ctx": "auto",
  "size": "1.3b",
- "epochs": 1
+ "epochs": 1,
+ "max_steps": 6000,
+ "max_hours": 7.5
 }

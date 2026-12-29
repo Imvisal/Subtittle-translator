@@ -17,6 +17,10 @@ if cfg.get("size"):                       # "1.3b" = bigger model with the memor
     cmd += ["--size", str(cfg["size"])]
 if cfg.get("epochs"):
     cmd += ["--epochs", str(cfg["epochs"])]
+if cfg.get("max_steps"):
+    cmd += ["--max-steps", str(cfg["max_steps"])]
+if cfg.get("max_hours"):
+    cmd += ["--max-hours", str(cfg["max_hours"])]
 if cfg.get("maxlen"):
     cmd += ["--maxlen", str(cfg["maxlen"])]
 if cfg.get("model"):

@@ -39,3 +39,9 @@ Kaggle gives about 30 GPU hours per week. Training is not connected to the site 
   finishes inside Kaggle's 9 hour limit. Optional keys: `"epochs"`, `"maxlen"`.
 * Run: runner repo -> Actions -> "Train own translator (Kaggle)" -> Run workflow (it also runs by itself every Sunday).
   The result (`=== QUALITY ===`) is at the end of the log. The training runs on a Kaggle GPU, not on GitHub/Oracle.
+
+## Kaggle time and GPU limits (important for the 1.3B model)
+
+* A Kaggle session is killed after **9 hours**, and a killed run saves NOTHING. The free GPU quota is **30 hours per week** (shown in the Kaggle profile menu).
+* `config.json` has `"max_steps"` (stop after that many optimizer steps; the learning rate still decays to 0 there) and `"max_hours"` (safety stop of the training loop, default 7.5, so scoring and saving still finish).
+* The 1.3B model on a T4 x2 took about 3.7 s per step. 6000 steps is about 6.2 hours. If your log shows another speed, set `max_steps` to about `6.5 h x 3600 / seconds_per_step`.

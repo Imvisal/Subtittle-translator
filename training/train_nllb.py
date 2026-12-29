@@ -16,6 +16,7 @@ import torch
 from datasets import Dataset
 from transformers import (AutoTokenizer, AutoModelForSeq2SeqLM, DataCollatorForSeq2Seq,
                           Seq2SeqTrainer, Seq2SeqTrainingArguments)
+import time
 import sacrebleu
 
 ap = argparse.ArgumentParser()
@@ -32,6 +33,8 @@ ap.add_argument("--lr", type=float, default=5e-5)
 ap.add_argument("--optim", default="adamw_torch", help="adafactor keeps the optimizer small (needed for the 1.3B model on a 16 GB GPU)")
 ap.add_argument("--grad-ckpt", action="store_true", help="gradient checkpointing: slower, but much less GPU memory")
 ap.add_argument("--size", choices=["600m", "1.3b"], default=None, help="1.3b = the bigger NLLB model with memory-saving settings (adafactor, gradient checkpointing, small batch) set for a 16 GB GPU")
+ap.add_argument("--max-steps", type=int, default=0, help="stop after this many optimizer steps (the learning rate still decays to 0 by then). 0 = use --epochs")
+ap.add_argument("--max-hours", type=float, default=7.5, help="safety stop for the training loop: Kaggle kills a session at 9 hours and then NOTHING is saved")
 ap.add_argument("--no-filter", action="store_true", help="do not drop bad pairs while loading")
 ap.add_argument("--skip-before", action="store_true", help="do not measure the untrained model again")
 a = ap.parse_args()
@@ -152,10 +155,21 @@ if "warmup_ratio" in _ok:
     _kw["warmup_ratio"] = 0.03
 elif "warmup_steps" in _ok:
     _kw["warmup_steps"] = 0.03
+if a.max_steps > 0:
+    _kw["max_steps"] = a.max_steps
 args = Seq2SeqTrainingArguments(**{k: v for k, v in _kw.items() if k in _ok})
+from transformers import TrainerCallback
+class TimeBudget(TrainerCallback):
+    def __init__(self, hours):
+        self.end = time.time() + hours * 3600
+    def on_step_end(self, args, state, control, **kw):
+        if time.time() > self.end:
+            print(f"\nTIME BUDGET reached at step {state.global_step}: stopping training here so the model still gets scored and saved")
+            control.should_training_stop = True
+        return control
 if a.grad_ckpt:
     model.config.use_cache = False
-trainer = Seq2SeqTrainer(model=model, args=args, train_dataset=ds, data_collator=DataCollatorForSeq2Seq(tok, model=model))
+trainer = Seq2SeqTrainer(model=model, args=args, train_dataset=ds, data_collator=DataCollatorForSeq2Seq(tok, model=model), callbacks=[TimeBudget(a.max_hours)])
 trainer.train()
 del trainer
 import gc; gc.collect(); torch.cuda.empty_cache()
