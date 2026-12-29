@@ -5,6 +5,7 @@
 
     var KEYNAME = "sinsubz-admin-key";
     var KEY = "";
+    var wantY = 0;      // where the visitor really scrolled to (see "keep the scroll position" at the end)
     var DATA = null;
 
     var $ = function (id) { return document.getElementById(id); };
@@ -828,7 +829,7 @@
         Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) { b.classList.toggle("on", b.getAttribute("data-go") === name); });
         try { localStorage.setItem("sinsubz-admin-tab", name); } catch (e) { /* ignore */ }
         if (name === "own" && KEY) { loadTm(); }
-        window.scrollTo(0, 0);
+        wantY = 0; window.scrollTo(0, 0);
         if (name === "logs") { loadLogs(); }
         if (name === "health") { loadSubdl(); }
         if (name === "auto") { loadQueue(); loadReady(); runnerStatus(); }
@@ -2008,5 +2009,43 @@
             step("0");
         });
     })();
+
+    // ---- keep the scroll position + live data ----
+    // 1) Lists are cleared and drawn again after a delete / save / refresh. The page gets shorter for a moment and the browser jumps to the top.
+    //    We remember where the person scrolled (only real touch / wheel / key / mouse scrolling counts) and put the page back when it grows again.
+    (function () {
+        var lastInput = 0, lastH = document.documentElement.scrollHeight;
+        function touch() { lastInput = Date.now(); }
+        ["touchstart", "touchmove", "wheel", "keydown", "mousedown", "pointerdown"].forEach(function (n) { window.addEventListener(n, touch, { passive: true, capture: true }); });
+        window.addEventListener("scroll", function () { if (Date.now() - lastInput < 1800) { wantY = window.scrollY; } }, { passive: true });
+        function fix() {
+            var h = document.documentElement.scrollHeight;
+            if (h > lastH && Date.now() - lastInput > 80 && window.scrollY < wantY - 40) {
+                window.scrollTo(0, Math.min(wantY, Math.max(0, h - window.innerHeight)));
+            }
+            lastH = h;
+        }
+        if (window.ResizeObserver) { new ResizeObserver(fix).observe(document.body); } else { setInterval(fix, 400); }
+    })();
+    // 2) Live data: the open tab is refreshed every 20 seconds (and when you come back to this tab), so nothing needs a manual refresh.
+    //    It is skipped while you are typing in a box, or when the page is hidden, or you are logged out.
+    function liveTick() {
+        if (!KEY || document.hidden || $("panel").hidden) { return; }
+        var a = document.activeElement;
+        if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== "find") { return; }
+        var pane = document.querySelector(".tabpane:not([hidden])"), name = pane ? pane.getAttribute("data-tab") : "overview";
+        try {
+            if (name === "overview") { load(); }
+            else if (name === "own") { loadTm(); loadLc(); }
+            else if (name === "auto") { loadQueue(); loadReady(); runnerStatus(); }
+            else if (name === "approve") { loadSuggested(); }
+            else if (name === "rsubs") { loadRsubs(); }
+            else if (name === "health") { loadSubdl(); }
+            else if (name === "ads") { loadAds(); }
+        } catch (e) { /* one tab failing must not stop the others */ }
+    }
+    setInterval(liveTick, 20000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) { liveTick(); } });
+    window.addEventListener("online", liveTick);
 
 })();
