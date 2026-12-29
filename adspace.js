@@ -13,7 +13,6 @@
     if (s && s.classList.contains("search-section")) { pos = "home"; anchor = s; }
     else if (tp) { pos = "title"; anchor = tp; mode = "first"; }
     else if (rd) { pos = "ready"; anchor = rd; mode = "before"; }
-    try { if (sessionStorage.getItem("sz-adsp-x") === "1") { return; } } catch (e) { /* ignore */ }
     if (!pos || document.querySelector(".adsp")) { return; }
 
     var st = document.createElement("style");
@@ -43,7 +42,6 @@
 
 
     var xb = document.createElement("button"); xb.type = "button"; xb.className = "adsp-x"; xb.setAttribute("aria-label", "Close ad"); xb.textContent = "\u00d7"; box.appendChild(xb);
-    function hideAd() { try { sessionStorage.setItem("sz-adsp-x", "1"); } catch (e) { /* ignore */ } if (box.parentNode) { box.parentNode.removeChild(box); } }
     xb.addEventListener("click", function (ev) {
         ev.preventDefault(); ev.stopPropagation();
         try { if (window.__sinsubzPopWarm) { window.__sinsubzPopWarm(); } } catch (e) { /* optional */ }
@@ -51,7 +49,7 @@
         var c = document.createElement("div"); c.className = "adsp-pc"; c.setAttribute("role", "dialog"); c.setAttribute("aria-modal", "true");
         c.innerHTML = '<h3>Tired of ads?</h3><p>Premium members see no ads and can download a whole season as one zip file.</p><div class="adsp-pa"><button type="button" class="adsp-later">Maybe later</button><a class="adsp-prem" href="/premium">Get Premium</a></div>';
         back.appendChild(c); document.body.appendChild(back);
-        function close() { if (back.parentNode) { back.parentNode.removeChild(back); } hideAd(); }
+        function close() { if (back.parentNode) { back.parentNode.removeChild(back); } }   // only the note closes, the ad stays
         c.querySelector(".adsp-later").addEventListener("click", close);
         back.addEventListener("click", function (e) { if (e.target === back) { close(); } });
     });
