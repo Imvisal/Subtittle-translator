@@ -82,6 +82,28 @@ async function notifyNewTitle(m) {
     } catch (e) { /* never breaks the caller */ }
 }
 
+// a new episode of a series reached the Ready list: tell the devices that follow it (at most one push per series + season per 6 hours, so a whole season uploaded at once is one message)
+async function notifyEpisode(m, season, ep) {
+    try {
+        if (!hasRedis() || !vapidReady() || !m || !m.id) { return; }
+        const [ok] = await redis([["SET", "push:ep:" + m.id + ":" + season, "1", "EX", "21600", "NX"]]);
+        if (ok !== "OK") { return; }
+        const [hs] = await redis([["SMEMBERS", "fol:" + m.id]]);
+        if (!hs || !hs.length) { return; }
+        const [vals] = await redis([["HMGET", "push:subs"].concat(hs.slice(0, 2000))]);
+        const subs = [], gone = [];
+        hs.slice(0, 2000).forEach((h, i) => { try { const x = vals && vals[i] ? JSON.parse(vals[i]) : null; if (x && x.e && x.k && x.a) { subs.push({ h, s: x }); } else { gone.push(h); } } catch (e) { gone.push(h); } });
+        const slug = m.slug ? m.slug + "-sinhala-subtitles" : m.id;
+        const payload = JSON.stringify({ t: ("New episode: " + (m.t || "")).slice(0, 80), b: "S" + String(season).padStart(2, "0") + "E" + String(ep).padStart(2, "0") + " Sinhala subtitle is ready - download it now", u: "/tv/" + slug });
+        const until = Date.now() + 6000;
+        for (let i = 0; i < subs.length && Date.now() < until; i += 20) {
+            const r = await Promise.all(subs.slice(i, i + 20).map(x => sendOne(x.s, payload)));
+            r.forEach((x, j) => { if (x === "gone") { gone.push(subs[i + j].h); } });
+        }
+        if (gone.length) { await redis(gone.map(h => ["SREM", "fol:" + m.id, h]).concat(gone.map(h => ["HDEL", "push:subs", h]))); }
+    } catch (e) { /* never breaks the caller */ }
+}
+
 async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store");
     const act = (String(req.url || "").match(/[?&]push=([a-z]+)/) || [])[1] || "";
@@ -122,6 +144,29 @@ async function handler(req, res) {
             await redis([["HSET", "push:subs", sha(s.endpoint), JSON.stringify({ e: s.endpoint, k: k.p256dh, a: k.auth, t: Date.now() })]]);
             return res.status(200).json({ ok: true });
         }
+        if (act === "follow" && req.method === "POST") {
+            // "Follow this series": the device's push subscription is saved and linked to the title; a new episode of it sends this device one notification
+            if (!hasRedis()) { return res.status(503).json({ error: "Not available" }); }
+            const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "x";
+            if (await overLimit("pushfol", ip, 60, 3600)) { return res.status(429).json({ error: "Too many requests" }); }
+            const b = req.body && typeof req.body === "object" ? req.body : {};
+            const id = String(b.id || "");
+            const sub = b.sub || {}, k = sub.keys || {};
+            if (!/^[\w-]{3,24}$/.test(id)) { return res.status(400).json({ error: "Bad title" }); }
+            if (typeof sub.endpoint !== "string" || !/^https:\/\/[^\s]{10,500}$/.test(sub.endpoint) || typeof k.p256dh !== "string" || typeof k.auth !== "string" ||
+                k.p256dh.length > 120 || k.auth.length > 40 || unb64u(k.p256dh).length !== 65 || unb64u(k.auth).length < 8) {
+                return res.status(400).json({ error: "Bad subscription" });
+            }
+            const h = sha(sub.endpoint);
+            if (b.on === false) {
+                await redis([["SREM", "fol:" + id, h], ["SREM", "fol:d:" + h, id]]);
+                return res.status(200).json({ ok: true, on: false });
+            }
+            const [cnt] = await redis([["SCARD", "fol:d:" + h]]);
+            if (Number(cnt) >= 200) { return res.status(400).json({ error: "Too many followed series" }); }
+            await redis([["HSET", "push:subs", h, JSON.stringify({ e: sub.endpoint, k: k.p256dh, a: k.auth, t: Date.now() })], ["SADD", "fol:" + id, h], ["SADD", "fol:d:" + h, id]]);
+            return res.status(200).json({ ok: true, on: true });
+        }
         return res.status(405).json({ error: "Method not allowed" });
     } catch (e) {
         return res.status(500).json({ error: "Server error" });
@@ -131,4 +176,5 @@ async function handler(req, res) {
 module.exports = handler;
 module.exports.broadcast = broadcast;
 module.exports.notifyNewTitle = notifyNewTitle;
+module.exports.notifyEpisode = notifyEpisode;
 module.exports._test = { encrypt, vapidHeader, b64u, unb64u };
