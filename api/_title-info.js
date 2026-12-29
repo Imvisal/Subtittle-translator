@@ -15,17 +15,37 @@ const cache = new Map();
 const TTL = 24 * 60 * 60 * 1000;
 const MAX_CACHE = 500;
 
+// Splits into sentences without breaking inside (...) or "...": "a hefty dose of curiosity (and occasional laziness!). She sails" is two sentences, not three.
+function splitSentences(text) {
+    const out = []; let depth = 0, quote = false, start = 0;
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (c === "(" || c === "[") { depth++; }
+        else if ((c === ")" || c === "]") && depth > 0) { depth--; }
+        else if (c === '"' || c === "\u201c" || c === "\u201d") { quote = !quote; }
+        else if ((c === "." || c === "!" || c === "?") && depth === 0 && !quote) {
+            let j = i + 1;
+            while (j < text.length && /[.!?)\]"'\u201d\u2019]/.test(text[j])) { j++; }
+            const before = text.slice(start, i).split(/\s+/).pop();
+            const abbr = c === "." && (/^[A-Z]$/.test(before) || /^(Mr|Mrs|Ms|Dr|St|vs|etc|Jr|Sr|Prof)$/i.test(before));
+            if (!abbr && (j >= text.length || /\s/.test(text[j]))) { out.push(text.slice(start, j).trim()); start = j; i = j - 1; }
+        }
+    }
+    if (text.slice(start).trim()) { out.push(text.slice(start).trim()); }
+    return out;
+}
+
 function shortOverview(text) {
     const clean = String(text || "").replace(/\s+/g, " ").trim();
     if (!clean) return "";
-    const sentences = clean.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) || [clean];
+    const sentences = splitSentences(clean);
     let out = "";
     for (const s of sentences.slice(0, 2)) {
-        if ((out + s).length > 260 && out) break;
-        out += s;
+        if ((out + " " + s).trim().length > 260 && out) break;
+        out = (out + " " + s).trim();
     }
-    out = out.trim();
-    return out.length > 280 ? out.slice(0, 277).replace(/\s+\S*$/, "") + "…" : out;
+    out = out.replace(/^[\s).,;:!?\]-]+/, "").trim();
+    return out.length > 280 ? out.slice(0, 277).replace(/\s+\S*$/, "") + "\u2026" : out;
 }
 
 module.exports = async function handler(req, res) {
