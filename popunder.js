@@ -8,7 +8,6 @@
     // after one has been armed, the next one waits 5 seconds (this browser, all pages)
     var GAP = 5 * 1000, LAST = "sinsubz-pop-last";
     function waiting() { try { var t = Number(localStorage.getItem(LAST)) || 0; return t > 0 && Date.now() - t < GAP && Date.now() >= t; } catch (e) { return false; } }
-    if (waiting()) { return; }
     var p = location.pathname.toLowerCase();
     if (/^\/(admin|login|premium|privacy|terms|cookie|dmca)/.test(p) || document.querySelector('[data-ads="on"]')) { return; }
     // The popunder is only armed when the visitor presses a DOWNLOAD button (translated subtitle, Ready subtitle, a Ready episode):
@@ -23,18 +22,18 @@
         warmed = true;
         try { var l = document.createElement("link"); l.rel = "preload"; l.as = "script"; l.href = SRC; document.head.appendChild(l); } catch (e) { /* optional */ }
     }
+    // The Monetag tag needs a moment after it starts (it contacts its server) before it can catch a click, so it must already be RUNNING when the
+    // visitor presses the button. So it is started as soon as a download button / the Premium note is on screen and then stays for that page view;
+    // Monetag itself decides how often a click opens a popunder (set the frequency in the Monetag zone settings).
     function load() {
-        if (armed || waiting()) { return; }
+        if (armed) { return; }
         armed = true;
-        try { localStorage.setItem(LAST, String(Date.now())); } catch (e) { /* no storage: only the once-per-page rule */ }
         var s = document.createElement("script");
         s.setAttribute("data-cfasync", "false");
         s.setAttribute("data-zone", ZONE);
         s.async = true;
         s.src = SRC;
         document.body.appendChild(s);
-        // short cooldown: after GAP the script is removed and the next download press loads it again (a fresh run = a fresh popunder)
-        setTimeout(function () { armed = false; try { s.remove(); } catch (e) { /* ignore */ } }, GAP);
     }
     function onDl(ev) {
         var t = ev.target;
@@ -42,10 +41,10 @@
     }
     function arm(ev) { if (!armed && onDl(ev)) { load(); } }
     function near(ev) { if (!warmed && onDl(ev)) { warm(); } }
-    window.addEventListener("load", function () { setTimeout(function () { try { if (document.querySelector(DL)) { warm(); } } catch (e) { /* ignore */ } }, 2500); });
+    window.addEventListener("load", function () { setTimeout(function () { try { if (document.querySelector(DL)) { load(); } } catch (e) { /* ignore */ } }, 1500); });
     document.addEventListener("pointerover", near, true);
     document.addEventListener("touchstart", near, true);
-    window.__sinsubzPopWarm = warm;      // the ad space close popup warms the ad file before its "Maybe later" button is pressed
+    window.__sinsubzPopWarm = load;      // the ad space close popup warms the ad file before its "Maybe later" button is pressed
     window.__sinsubzPopArm = load;       // script.js calls this when a translated subtitle has just been downloaded
     document.addEventListener("pointerdown", arm, true);
     document.addEventListener("click", arm, true);
