@@ -131,7 +131,7 @@
             menu.hidden = true; av.setAttribute("aria-expanded", "false");
             function show() { if (window.szFollowList) { window.szFollowList(); } }
             if (window.szFollowList) { show(); return; }
-            var sc = document.createElement("script"); sc.src = "/follow.js?v=2"; sc.onload = show; document.head.appendChild(sc);
+            var sc = document.createElement("script"); sc.src = "/follow.js?v=3"; sc.onload = show; document.head.appendChild(sc);
         });
         var wp = document.getElementById("waPrem");
         if (wp) {

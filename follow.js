@@ -1,6 +1,6 @@
 /* SinSubz - "Follow" a TV series: get a phone/browser notification when a new episode's Sinhala subtitle is ready.
  * Works with the web push that /sw.js already handles. No sign-in needed (the device is the "account"). Website only.
- *  - On a TV series page: a Follow button next to "Watch trailer".
+ *  - (The Follow button on TV series pages is switched off.)
  *  - Everywhere: window.szFollowList() opens the "Following" list (used by the account menu). */
 (function () {
     "use strict";
@@ -86,6 +86,8 @@
     }
     window.szFollowList = openList;
 
+    // The "Follow for new episodes" button on TV series pages is switched off (only the Following list in the account menu stays).
+    if (true) { return; }
     // ---- the Follow button on a TV series page ----
     var D = null;
     try { D = JSON.parse(document.getElementById("tp-data").textContent); } catch (e) { return; }
