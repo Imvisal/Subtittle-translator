@@ -2,6 +2,7 @@
 /* SinSubz - snow.js: a light, small snowfall for the website (December). Website only, never in the apps.
  * Tiny flakes, few of them, no clicks blocked, stops when the tab is hidden, off for "reduce motion". */
 (function () {
+    return;            // the snowfall is switched off (no loader references this file any more)
     if (/^(capacitor|file|app):/.test(location.protocol) || !document.body || window.__sinsubzSnow) { return; }
     if (/^\/(admin|login|ad-box|google)/i.test(location.pathname)) { return; }
     try { if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) { return; } } catch (e) { /* ignore */ }
